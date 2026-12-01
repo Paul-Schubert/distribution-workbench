@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distribution Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+/* Layout: a control rail on the left drives one instrument panel (the plot) with readouts beneath; on phones the plot sticks to the top while the controls scroll under it. */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --ink:#152033; --muted:#5A6577; --line:#D8DEE7; --grid:#E8ECF2;
+  --accent:#2A52C9; --sample:#C2661B; --ghost:#7F8899; --reject:#B3261E;
+  --f-display:"Newsreader","Iowan Old Style",Georgia,serif;
+  --f-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D121A; --surface:#141B26; --ink:#E3E8F0; --muted:#94A0B2; --line:#263142; --grid:#1C2532;
+    --accent:#86A4FF; --sample:#EE9D55; --ghost:#7C879A; --reject:#FF8A80; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0D121A; --surface:#141B26; --ink:#E3E8F0; --muted:#94A0B2; --line:#263142; --grid:#1C2532;
+  --accent:#86A4FF; --sample:#EE9D55; --ghost:#7C879A; --reject:#FF8A80; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--f-body)}
+.app{max-width:1320px;margin:0 auto;padding-inline:16px;padding-block:20px 48px}
+@media (min-width:700px){.app{padding-inline:24px}}
+
+header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+header.top h1{font:500 30px/1.1 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+header.top h1 i{font-weight:400}
+header.top p{margin:6px 0 0;color:var(--muted);max-width:62ch}
+.maker-note{margin:0 0 18px;padding:12px 16px;max-width:86ch;border-left:3px solid var(--accent);background:var(--surface);border-radius:0 var(--r) var(--r) 0;color:var(--ink);font-size:14.5px;line-height:1.6}
+
+.btn{font:500 13px/1 var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn.primary:hover{color:var(--surface);filter:brightness(1.08)}
+.btn.small{padding:6px 9px;font-size:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.layout{display:grid;gap:18px;grid-template-columns:300px minmax(0,1fr);grid-template-areas:"controls chart" "controls read";align-items:start}
+.controls{grid-area:controls}
+.chartcard{grid-area:chart}
+.readouts{grid-area:read}
+@media (max-width:880px){
+  .layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"chart" "controls" "read"}
+  .chartcard{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;box-shadow:0 8px 20px -14px rgba(0,0,0,.45)}
+}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.eyebrow{font:600 11px/1 var(--f-body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+
+/* controls */
+.controls{padding:4px 0}
+.csec{padding:14px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.csec:first-child{border-top:0}
+.csec-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.chipgroup{display:grid;gap:6px}
+.chipgroup .eyebrow{font-size:10px;margin-top:2px}
+.chip{font:500 13px/1.2 var(--f-body);text-align:left;padding:8px 10px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:var(--accent);color:var(--accent);font-weight:600}
+
+.prow{display:grid;gap:4px}
+.prow[hidden]{display:none}
+.prow-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.prow-head label{display:flex;align-items:baseline;gap:8px;min-width:0}
+.sym{font:italic 500 19px/1 var(--f-display);min-width:1.2em}
+.pdesc{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{width:78px;font:500 12.5px var(--f-mono);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px;text-align:right}
+input[type=range]{width:100%;accent-color:var(--accent);margin:2px 0;cursor:pointer}
+
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;background:var(--bg)}
+.seg button{font:500 12.5px/1 var(--f-body);border:0;background:transparent;color:var(--muted);padding:7px 10px;border-radius:6px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg.wide{display:grid;grid-template-columns:repeat(4,1fr)}
+.seg.wide button{padding:7px 4px}
+
+.switch{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.track{width:34px;height:20px;border-radius:20px;background:var(--line);position:relative;transition:background .15s;margin-top:1px}
+.track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track::after{transform:translateX(14px)}
+.switch input:focus-visible + .track{outline:2px solid var(--accent);outline-offset:2px}
+.switch b{font-weight:500;display:block}
+.switch small{color:var(--muted);font-size:12px;display:block;line-height:1.35}
+.sub{display:grid;gap:10px;padding-left:44px}
+.sub[hidden]{display:none}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.test{grid-column:1/-1;padding:16px;display:grid;gap:14px}
+.test-head,.test-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.test-hyp{font:400 19px/1.3 var(--f-display);margin-top:6px}
+.test-hyp i,.field i{font-family:var(--f-display);font-style:italic;font-size:1.1em}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.field{display:grid;gap:4px;min-width:0}
+.field label{font-size:12px;color:var(--muted)}
+.tgrid .num{width:100%;text-align:left;font-size:14px;padding:7px 9px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);display:grid;gap:4px}
+.tile .k{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.tile .v{font:500 24px/1.1 var(--f-mono);font-variant-numeric:tabular-nums}
+.tile .v.dec{font:600 17px/1.3 var(--f-body)}
+.tile.reject{border-color:var(--reject);background:color-mix(in srgb,var(--reject) 9%,var(--bg))}
+.tile.reject .v{color:var(--reject)}
+.test-meta{margin:0;color:var(--muted);font-size:13px;max-width:90ch}
+.test-meta.err{color:var(--reject)}
+.test-switches,.test-actions{display:flex;flex-wrap:wrap;gap:8px}
+.test-row{justify-content:flex-start;align-items:flex-end}
+.test-actions{margin-left:auto}
+.field.alpha{width:150px}
+.tgrid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:520px){.tgrid.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pw-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.pw-charts figure{margin:0;display:grid;gap:6px;min-width:0}
+.pw-charts canvas{height:230px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pw-charts figcaption{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:12px}
+.pw-charts figcaption span{display:inline-flex;align-items:center;gap:6px}
+.tile.equiv{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--bg))}
+.tile.equiv .v{color:var(--accent)}
+.sw.miss{height:10px;border:0;background:color-mix(in srgb,var(--ghost) 30%,transparent)}
+
+/* chart */
+.chartcard{overflow:hidden}
+.chart-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px 4px}
+.notation{font:400 21px/1.25 var(--f-display);min-width:0}
+.notation i{font-style:italic}
+.chartwrap{position:relative;height:clamp(230px,40vw,440px);margin:0 6px}
+canvas{display:block;width:100%;height:100%;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:12px/1.45 var(--f-mono);font-variant-numeric:tabular-nums;color:var(--ink);box-shadow:0 4px 14px -6px rgba(0,0,0,.3);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 16px 12px;color:var(--muted);font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:0;border-top:2.5px solid var(--accent)}
+.sw.ref{border-top:2px dashed var(--ghost)}
+.sw.samp{height:10px;border:1px solid var(--sample);background:color-mix(in srgb,var(--sample) 30%,transparent)}
+.sw.reg{height:10px;border:0;background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.sw.band{height:10px;border:0;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+
+/* readouts */
+.readouts{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+@media (max-width:1060px){.readouts{grid-template-columns:minmax(0,1fr)}}
+.prob{padding:16px;display:grid;gap:8px;align-content:start}
+.prob-expr{font:400 19px/1.3 var(--f-display)}
+.prob-expr i{font-style:italic}
+.prob-val{font:500 40px/1 var(--f-mono);font-variant-numeric:tabular-nums;color:var(--accent);letter-spacing:-.02em}
+.prob-bar{height:8px;border-radius:8px;background:var(--grid);overflow:hidden}
+.prob-bar span{display:block;height:100%;background:var(--accent);border-radius:8px;width:0}
+.prob-meta{margin:0;color:var(--muted);font-size:13px}
+.stats{padding:6px 0 4px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 16px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--line)}
+tbody td{font:13px var(--f-mono);border-bottom:1px solid var(--grid)}
+tbody td:first-child{font:13.5px var(--f-body);color:var(--ink)}
+tbody tr:last-child td{border-bottom:0}
+tbody tr.sep td{border-top:1px solid var(--line)}
+td.samp,th.samp{color:var(--sample)}
+.notes{grid-column:1/-1;padding:16px;display:grid;gap:10px}
+.notes p{margin:0;max-width:72ch}
+.notes ul{margin:0;padding-left:18px;display:grid;gap:4px;max-width:80ch}
+.formula{font:400 18px/1.5 var(--f-display);padding:10px 12px;border-radius:8px;background:var(--bg);overflow-x:auto;white-space:nowrap}
+.formula i{font-style:italic}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Distribution <i>Workbench</i></h1>
+      <p>Start from the standard normal and change one thing at a time. Drag the sliders or the shaded region's handles on the plot, and watch how centre, spread, shape and tail areas respond.</p>
+    </div>
+    <button class="btn primary" id="resetAll" type="button">Back to standard normal</button>
+  </header>
+
+  <p class="maker-note">I built this project in order to help me better understand the foundations of statistics. The tool itself lets you manipulate variables and inputs in order to visualize changes to statistical distributions in real-time. How does the standard deviation affect the distribution? How do degrees of freedom change your confidence interval? Find out here.</p>
+
+  <div class="layout">
+    <aside class="card controls" aria-label="Controls">
+      <div class="csec">
+        <div class="eyebrow">Distribution</div>
+        <div class="chipgroup"><div class="eyebrow">Continuous</div><div class="chips" id="chipsCont"></div></div>
+        <div class="chipgroup"><div class="eyebrow">Discrete</div><div class="chips" id="chipsDisc"></div></div>
+      </div>
+      <div class="csec">
+        <div class="csec-head"><div class="eyebrow">Parameters</div><button class="btn small" id="resetParams" type="button">Reset</button></div>
+        <div id="params" style="display:grid;gap:12px"></div>
+      </div>
+      <div class="csec">
+        <div class="eyebrow">Show</div>
+        <label class="switch"><input type="checkbox" id="tgBands" checked><span class="track"></span><span><b>σ bands</b><small>Shade μ ± 1σ, 2σ, 3σ (the 68–95–99.7 rule)</small></span></label>
+        <label class="switch"><input type="checkbox" id="tgMarkers" checked><span class="track"></span><span><b>Mean, median, mode</b><small>Vertical markers on the plot</small></span></label>
+        <label class="switch"><input type="checkbox" id="tgRef" checked><span class="track"></span><span><b>Reference normal</b><small id="refHint">Dashed N(0, 1) to compare against</small></span></label>
+        <label class="switch"><input type="checkbox" id="tgAuto"><span class="track"></span><span><b>Auto-zoom</b><small>Off keeps the axes fixed so you can see the curve move</small></span></label>
+      </div>
+      <div class="csec">
+        <label class="switch"><input type="checkbox" id="tgRegion" checked><span class="track"></span><span><b>Probability region</b><small>Area under the curve between bounds</small></span></label>
+        <div class="sub" id="regionSub">
+          <div class="seg wide" id="regionMode" role="group" aria-label="Region type">
+            <button type="button" data-v="left">Left</button><button type="button" data-v="between">Between</button><button type="button" data-v="right">Right</button><button type="button" data-v="outside">Outside</button>
+          </div>
+          <div class="presets">
+            <button class="btn small" id="pre196" type="button" title="Set the bounds to μ − 1.96σ and μ + 1.96σ">μ ± 1.96σ</button>
+            <button class="btn small" id="pre95" type="button" title="Set the bounds to the 2.5th and 97.5th percentiles">Exact middle 95%</button>
+          </div>
+          <div class="prow" id="rowX1"><div class="prow-head"><label for="x1"><span class="sym">x<sub>1</sub></span><span class="pdesc">lower bound</span></label><input class="num" type="number" id="x1n"></div><input type="range" id="x1"></div>
+          <div class="prow" id="rowX2"><div class="prow-head"><label for="x2"><span class="sym">x<sub>2</sub></span><span class="pdesc">upper bound</span></label><input class="num" type="number" id="x2n"></div><input type="range" id="x2"></div>
+        </div>
+      </div>
+      <div class="csec">
+        <label class="switch"><input type="checkbox" id="tgSamples"><span class="track"></span><span><b>Random samples</b><small>Histogram of simulated draws vs. the theory</small></span></label>
+        <div class="sub" id="sampleSub" hidden>
+          <div class="prow"><div class="prow-head"><label for="nIdx"><span class="sym">N</span><span class="pdesc">sample size</span></label><output id="nOut" class="num" for="nIdx"></output></div><input type="range" id="nIdx" min="0" max="10" step="1" value="6"></div>
+          <button class="btn small" id="redraw" type="button">Draw a new sample</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="card chartcard" aria-label="Plot">
+      <div class="chart-top">
+        <div class="notation" id="notation"></div>
+        <div class="seg" id="viewMode" role="group" aria-label="Plot type">
+          <button type="button" data-v="pdf" aria-pressed="true">Density</button><button type="button" data-v="cdf">Cumulative</button>
+        </div>
+      </div>
+      <div class="chartwrap" id="wrap"><canvas id="cv" aria-label="Distribution plot"></canvas><div class="tip" id="tip" hidden></div></div>
+      <div class="legend" id="legend"></div>
+    </section>
+
+    <section class="readouts">
+      <div class="card prob">
+        <div class="eyebrow">Probability region</div>
+        <div class="prob-expr" id="probExpr"></div>
+        <div class="prob-val" id="probVal"></div>
+        <div class="prob-bar"><span id="probFill"></span></div>
+        <p class="prob-meta" id="probMeta"></p>
+      </div>
+      <div class="card stats">
+        <table>
+          <thead><tr><th>Statistic</th><th>Theory</th><th class="samp" id="sampHead">Sample</th></tr></thead>
+          <tbody id="statRows"></tbody>
+        </table>
+      </div>
+      <div class="card test" id="testCard">
+        <div class="test-head">
+          <div><div class="eyebrow">Hypothesis test</div><div class="test-hyp" id="testHyp"></div></div>
+          <div class="test-switches">
+            <div class="seg" id="testDesign" role="group" aria-label="Test design">
+              <button type="button" data-v="one" aria-pressed="true">One-sample</button><button type="button" data-v="two">Two-sample</button><button type="button" data-v="paired">Paired</button>
+            </div>
+            <div class="seg" id="testKind" role="group" aria-label="Test type">
+              <button type="button" data-v="t" aria-pressed="true">t-test (σ unknown)</button><button type="button" data-v="z">z-test (σ known)</button>
+            </div>
+          </div>
+        </div>
+        <div class="tgrid" id="fOne">
+          <div class="field"><label for="tMu0">Hypothesized mean <i>μ</i><sub>0</sub></label><input class="num" type="number" id="tMu0" value="500" step="any"></div>
+          <div class="field"><label for="tXbar">Sample mean <i>x̄</i></label><input class="num" type="number" id="tXbar" value="512" step="any"></div>
+          <div class="field"><label for="tS" id="tSLabel">Sample SD <i>s</i></label><input class="num" type="number" id="tS" value="40" min="0" step="any"></div>
+          <div class="field"><label for="tN">Sample size <i>n</i></label><input class="num" type="number" id="tN" value="25" min="1" step="1"></div>
+        </div>
+        <div class="tgrid three" id="fTwo" hidden>
+          <div class="field"><label for="tX1">Group 1 mean <i>x̄</i><sub>1</sub></label><input class="num" type="number" id="tX1" value="512" step="any"></div>
+          <div class="field"><label for="tS1" id="tS1Label">Group 1 SD <i>s</i><sub>1</sub></label><input class="num" type="number" id="tS1" value="40" min="0" step="any"></div>
+          <div class="field"><label for="tN1">Group 1 size <i>n</i><sub>1</sub></label><input class="num" type="number" id="tN1" value="25" min="1" step="1"></div>
+          <div class="field"><label for="tX2">Group 2 mean <i>x̄</i><sub>2</sub></label><input class="num" type="number" id="tX2" value="495" step="any"></div>
+          <div class="field"><label for="tS2" id="tS2Label">Group 2 SD <i>s</i><sub>2</sub></label><input class="num" type="number" id="tS2" value="45" min="0" step="any"></div>
+          <div class="field"><label for="tN2">Group 2 size <i>n</i><sub>2</sub></label><input class="num" type="number" id="tN2" value="30" min="1" step="1"></div>
+          <div class="field"><label for="tD0">Hypothesized difference <i>Δ</i><sub>0</sub></label><input class="num" type="number" id="tD0" value="0" step="any"></div>
+        </div>
+        <div class="tgrid" id="fPaired" hidden>
+          <div class="field"><label for="tDbar">Mean of differences <i>d̄</i></label><input class="num" type="number" id="tDbar" value="4.5" step="any"></div>
+          <div class="field"><label for="tSd" id="tSdLabel">SD of differences <i>s</i><sub>d</sub></label><input class="num" type="number" id="tSd" value="10" min="0" step="any"></div>
+          <div class="field"><label for="tNp">Number of pairs <i>n</i></label><input class="num" type="number" id="tNp" value="20" min="1" step="1"></div>
+          <div class="field"><label for="tPd0">Hypothesized mean difference <i>Δ</i><sub>0</sub></label><input class="num" type="number" id="tPd0" value="0" step="any"></div>
+        </div>
+        <div class="test-row">
+          <div class="field alpha"><label for="tAlpha">Significance level <i>α</i></label><input class="num" type="number" id="tAlpha" value="0.05" min="0.0001" max="0.5" step="0.01"></div>
+          <div class="seg" id="testAlt" role="group" aria-label="Alternative hypothesis">
+            <button type="button" data-v="two" aria-pressed="true">Two-sided ≠</button><button type="button" data-v="less">Left-tailed &lt;</button><button type="button" data-v="greater">Right-tailed &gt;</button>
+          </div>
+          <div class="seg" id="testVar" role="group" aria-label="Variance assumption" hidden>
+            <button type="button" data-v="welch" aria-pressed="true" title="Does not assume equal variances">Welch</button><button type="button" data-v="pooled" title="Assumes both groups share one variance">Pooled (equal variances)</button>
+          </div>
+          <div class="test-actions">
+            <button class="btn small" id="testToPower" type="button">Plan a study with this effect</button>
+            <button class="btn primary small" id="testPlot" type="button">Show on the plot</button>
+          </div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><div class="k" id="kObs">t observed</div><div class="v" id="vObs"></div></div>
+          <div class="tile"><div class="k" id="kCrit">t critical</div><div class="v" id="vCrit"></div></div>
+          <div class="tile"><div class="k">p-value</div><div class="v" id="vP"></div></div>
+          <div class="tile" id="decTile"><div class="k">Decision at α</div><div class="v dec" id="vDec"></div></div>
+        </div>
+        <p class="test-meta" id="testMeta"></p>
+      </div>
+      <div class="card test" id="powerCard">
+        <div class="test-head">
+          <div><div class="eyebrow">Power and sample size (t-test)</div><div class="test-hyp">How likely is the test to detect a true difference of <i>δ</i>?</div></div>
+          <div class="seg" id="pwDesign" role="group" aria-label="Study design">
+            <button type="button" data-v="one" aria-pressed="true">One-sample or paired</button><button type="button" data-v="two">Two-sample (equal n)</button>
+          </div>
+        </div>
+        <div class="tgrid">
+          <div class="field"><label for="pwDelta">True difference <i>δ</i></label><input class="num" type="number" id="pwDelta" value="12" step="any"></div>
+          <div class="field"><label for="pwSigma">Standard deviation <i>σ</i></label><input class="num" type="number" id="pwSigma" value="40" min="0" step="any"></div>
+          <div class="field"><label for="pwN" id="pwNLabel">Sample size <i>n</i></label><input class="num" type="number" id="pwN" value="25" min="2" step="1"></div>
+          <div class="field"><label for="pwAlpha">Significance level <i>α</i></label><input class="num" type="number" id="pwAlpha" value="0.05" min="0.0001" max="0.5" step="0.01"></div>
+          <div class="field"><label for="pwTarget">Target power</label><input class="num" type="number" id="pwTarget" value="0.8" min="0.05" max="0.999" step="0.05"></div>
+        </div>
+        <div class="test-row">
+          <div class="seg" id="pwAlt" role="group" aria-label="Alternative hypothesis">
+            <button type="button" data-v="two" aria-pressed="true">Two-sided ≠</button><button type="button" data-v="less">Left-tailed &lt;</button><button type="button" data-v="greater">Right-tailed &gt;</button>
+          </div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><div class="k">Power 1 − β</div><div class="v" id="pwPower"></div></div>
+          <div class="tile"><div class="k">Miss rate β</div><div class="v" id="pwBeta"></div></div>
+          <div class="tile"><div class="k">Effect size (Cohen's d)</div><div class="v" id="pwD"></div></div>
+          <div class="tile"><div class="k" id="pwNeedK">n for target power</div><div class="v" id="pwNeed"></div></div>
+        </div>
+        <div class="pw-charts">
+          <figure><canvas id="pwDist" aria-label="Null and alternative sampling distributions"></canvas>
+            <figcaption><span><i class="sw" style="border-color:var(--ghost)"></i>If H₀ is true</span><span><i class="sw" style="border-color:var(--sample)"></i>If the true difference is δ</span><span><i class="sw reg"></i>α (false alarm)</span><span><i class="sw samp"></i>Power (detected)</span><span><i class="sw miss"></i>β (missed)</span></figcaption></figure>
+          <figure><canvas id="pwCurve" aria-label="Power as a function of sample size"></canvas>
+            <figcaption><span><i class="sw"></i>Power as n grows</span><span><i class="sw ref"></i>Target power</span></figcaption></figure>
+        </div>
+        <p class="test-meta" id="pwMeta"></p>
+      </div>
+      <div class="card test" id="ovCard">
+        <div class="test-head">
+          <div><div class="eyebrow">Overlap and equivalence</div><div class="test-hyp">How much do groups <i>A</i> and <i>B</i> overlap, and are they practically the same?</div></div>
+          <button class="btn small" id="ovFromTest" type="button">Use the two-sample test's numbers</button>
+        </div>
+        <div class="tgrid three">
+          <div class="field"><label for="ovMa">Group A mean</label><input class="num" type="number" id="ovMa" value="512" step="any"></div>
+          <div class="field"><label for="ovSa">Group A SD</label><input class="num" type="number" id="ovSa" value="40" min="0" step="any"></div>
+          <div class="field"><label for="ovNa">Group A size <i>n</i></label><input class="num" type="number" id="ovNa" value="25" min="2" step="1"></div>
+          <div class="field"><label for="ovMb">Group B mean</label><input class="num" type="number" id="ovMb" value="495" step="any"></div>
+          <div class="field"><label for="ovSb">Group B SD</label><input class="num" type="number" id="ovSb" value="45" min="0" step="any"></div>
+          <div class="field"><label for="ovNb">Group B size <i>n</i></label><input class="num" type="number" id="ovNb" value="30" min="2" step="1"></div>
+        </div>
+        <div class="test-row">
+          <div class="field alpha" style="width:230px"><label for="ovMargin">Equivalence margin ± <i>Δ</i> (smallest difference that matters)</label><input class="num" type="number" id="ovMargin" value="20" min="0" step="any"></div>
+          <div class="field alpha"><label for="ovAlpha">Significance level <i>α</i></label><input class="num" type="number" id="ovAlpha" value="0.05" min="0.0001" max="0.5" step="0.01"></div>
+        </div>
+        <div class="tiles">
+          <div class="tile"><div class="k">Overlap (OVL)</div><div class="v" id="ovOvl"></div></div>
+          <div class="tile"><div class="k">P(A &gt; B)</div><div class="v" id="ovPs"></div></div>
+          <div class="tile"><div class="k">Equivalence p (TOST)</div><div class="v" id="ovPt"></div></div>
+          <div class="tile" id="ovVerdictTile"><div class="k">Verdict at α</div><div class="v dec" id="ovVerdict"></div></div>
+        </div>
+        <div class="pw-charts">
+          <figure><canvas id="ovDist" aria-label="Both distributions with their overlap shaded"></canvas>
+            <figcaption><span><i class="sw"></i>Group A</span><span><i class="sw" style="border-color:var(--sample)"></i>Group B</span><span><i class="sw miss" style="background:color-mix(in srgb,var(--ink) 22%,transparent)"></i>Shared area (overlap)</span></figcaption></figure>
+          <figure><canvas id="ovEq" aria-label="Confidence intervals compared with the equivalence margin"></canvas>
+            <figcaption><span><i class="sw reg"></i>Equivalence zone ±Δ</span><span><i class="sw" style="border-top-width:5px"></i>TOST interval (1 − 2α)</span><span><i class="sw ref"></i>Difference-test interval (1 − α)</span></figcaption></figure>
+        </div>
+        <p class="test-meta" id="ovMeta"></p>
+      </div>
+      <div class="card notes">
+        <div class="eyebrow" id="aboutHead">About this distribution</div>
+        <p id="about"></p>
+        <div class="formula" id="formula"></div>
+        <div class="eyebrow" style="margin-top:4px">Reading the current shape</div>
+        <ul id="insights"></ul>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+/* ---------- special functions ---------- */
+const SQRT2PI = Math.sqrt(2 * Math.PI);
+function erfc(x){const z=Math.abs(x),t=1/(1+0.5*z);
+  const r=t*Math.exp(-z*z-1.26551223+t*(1.00002368+t*(0.37409196+t*(0.09678418+t*(-0.18628806+t*(0.27886807+t*(-1.13520398+t*(1.48851587+t*(-0.82215223+t*0.17087277)))))))));
+  return x>=0?r:2-r;}
+const Phi = z => 0.5 * erfc(-z / Math.SQRT2);
+const phi = z => Math.exp(-0.5 * z * z) / SQRT2PI;
+function lgamma(x){
+  if(x<0.5) return Math.log(Math.PI/Math.abs(Math.sin(Math.PI*x))) - lgamma(1-x);
+  const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+  x-=1; let a=c[0]; const t=x+7.5; for(let i=1;i<9;i++) a+=c[i]/(x+i);
+  return 0.5*Math.log(2*Math.PI)+(x+0.5)*Math.log(t)-t+Math.log(a);
+}
+function gammaP(a,x){
+  if(x<=0) return 0;
+  const lead=-x+a*Math.log(x)-lgamma(a);
+  if(x<a+1){let ap=a,sum=1/a,del=sum;for(let n=0;n<1000;n++){ap++;del*=x/ap;sum+=del;if(Math.abs(del)<Math.abs(sum)*1e-15)break;}return Math.min(1,sum*Math.exp(lead));}
+  const FP=1e-300;let b=x+1-a,c=1/FP,d=1/b,h=d;
+  for(let i=1;i<1000;i++){const an=-i*(i-a);b+=2;d=an*d+b;if(Math.abs(d)<FP)d=FP;c=b+an/c;if(Math.abs(c)<FP)c=FP;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<1e-15)break;}
+  return Math.max(0,1-Math.exp(lead)*h);
+}
+function betacf(x,a,b){const FP=1e-300;const qab=a+b,qap=a+1,qam=a-1;let c=1,d=1-qab*x/qap;if(Math.abs(d)<FP)d=FP;d=1/d;let h=d;
+  for(let m=1;m<500;m++){const m2=2*m;let aa=m*(b-m)*x/((qam+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<FP)d=FP;c=1+aa/c;if(Math.abs(c)<FP)c=FP;d=1/d;h*=d*c;
+    aa=-(a+m)*(qab+m)*x/((a+m2)*(qap+m2));d=1+aa*d;if(Math.abs(d)<FP)d=FP;c=1+aa/c;if(Math.abs(c)<FP)c=FP;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<1e-15)break;}
+  return h;}
+function betaI(x,a,b){if(x<=0)return 0;if(x>=1)return 1;
+  const bt=Math.exp(lgamma(a+b)-lgamma(a)-lgamma(b)+a*Math.log(x)+b*Math.log(1-x));
+  return x<(a+1)/(a+b+2)? bt*betacf(x,a,b)/a : 1-bt*betacf(1-x,b,a)/b;}
+function owenT(h,a){ if(a===0) return 0; const n=300,s=a/n; let sum=0;
+  for(let i=0;i<=n;i++){const x=i*s,g=Math.exp(-0.5*h*h*(1+x*x))/(1+x*x); sum+=(i===0||i===n)?g:(i%2?4*g:2*g);}
+  return sum*s/3/(2*Math.PI);}
+function tcdf(t,nu){const x=nu/(nu+t*t);const p=0.5*betaI(x,nu/2,0.5);return t>0?1-p:p;}
+
+/* ---------- random numbers (seeded, so samples morph smoothly as parameters move) ---------- */
+function makeRng(seed){
+  let a=seed>>>0; const u0=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const r={u(){let x;do{x=u0();}while(x===0);return x;},
+    normal(){const m=Math.sqrt(-2*Math.log(r.u()));return m*Math.cos(2*Math.PI*u0());},
+    gamma(k){ if(k<1) return r.gamma(k+1)*Math.pow(r.u(),1/k);
+      const d=k-1/3,c=1/Math.sqrt(9*d);
+      for(;;){let x,v;do{x=r.normal();v=1+c*x;}while(v<=0);v=v*v*v;const uu=r.u();
+        if(uu<1-0.0331*x*x*x*x) return d*v; if(Math.log(uu)<0.5*x*x+d*(1-v+Math.log(v))) return d*v;}}};
+  return r;
+}
+
+/* ---------- distributions ---------- */
+const P=(k,label,desc,min,max,step,v)=>({k,label,desc,min,max,step,v});
+const n2=v=>fmt(v,2), I=s=>`<i>${s}</i>`;
+const isInt=Number.isInteger;
+const DISTS={
+  normal:{name:'Normal',kind:'cont',
+    params:[P('mu','μ','mean (centre)',-5,5,0.05,0),P('sigma','σ','standard deviation (spread)',0.2,4,0.05,1)],
+    pdf:(x,p)=>phi((x-p.mu)/p.sigma)/p.sigma, cdf:(x,p)=>Phi((x-p.mu)/p.sigma),
+    mom:p=>({mean:p.mu,var:p.sigma**2,skew:0,kurt:0,median:p.mu,mode:p.mu}),
+    supp:()=>[-Infinity,Infinity], view:()=>[-6,6], ymax:0.5,
+    sample:(r,p)=>p.mu+p.sigma*r.normal(),
+    note:p=>`${I('X')} ~ Normal(${I('μ')} = ${n2(p.mu)}, ${I('σ')} = ${n2(p.sigma)})`,
+    formula:`${I('f')}(${I('x')}) = <sup>1</sup>⁄<sub>${I('σ')}√(2π)</sub> · exp( −(${I('x')} − ${I('μ')})² ⁄ 2${I('σ')}² )`,
+    about:'The bell curve. μ slides it left or right without changing its shape; σ stretches or squeezes it. About 68% of the area lies within one σ of μ, 95% within two and 99.7% within three. Try dragging σ to 2: the curve doubles in width and the peak halves, so the total area stays exactly 1.'},
+  skewnormal:{name:'Skew-normal',kind:'cont',
+    params:[P('xi','ξ','location',-5,5,0.05,0),P('omega','ω','scale',0.2,4,0.05,1),P('alpha','α','shape / skew',-10,10,0.1,4)],
+    pdf:(x,p)=>{const z=(x-p.xi)/p.omega;return 2/p.omega*phi(z)*Phi(p.alpha*z);},
+    cdf:(x,p)=>{const z=(x-p.xi)/p.omega;return Math.min(1,Math.max(0,Phi(z)-2*owenT(z,p.alpha)));},
+    mom:p=>{const d=p.alpha/Math.sqrt(1+p.alpha**2),b=d*Math.sqrt(2/Math.PI),v=1-b*b;
+      return {mean:p.xi+p.omega*b,var:p.omega**2*v,skew:(4-Math.PI)/2*b**3/v**1.5,kurt:2*(Math.PI-3)*b**4/v**2};},
+    supp:()=>[-Infinity,Infinity], view:()=>[-6,6], ymax:0.8,
+    sample:(r,p)=>{const d=p.alpha/Math.sqrt(1+p.alpha**2);return p.xi+p.omega*(d*Math.abs(r.normal())+Math.sqrt(1-d*d)*r.normal());},
+    note:p=>`${I('X')} ~ SkewNormal(${I('ξ')} = ${n2(p.xi)}, ${I('ω')} = ${n2(p.omega)}, ${I('α')} = ${fmt(p.alpha,1)})`,
+    formula:`${I('f')}(${I('x')}) = <sup>2</sup>⁄<sub>${I('ω')}</sub> · ${I('φ')}(${I('z')}) · ${I('Φ')}(${I('α')}${I('z')}),&nbsp;&nbsp; ${I('z')} = (${I('x')} − ${I('ξ')}) ⁄ ${I('ω')}`,
+    about:'A normal curve with a lean. α = 0 gives back the ordinary normal; positive α stretches the right tail and negative α the left. Watch how the mean, median and mode pull apart as you increase |α|, always in the order mode → median → mean towards the long tail.'},
+  t:{name:"Student's t",kind:'cont',
+    params:[{...P('nu','ν','degrees of freedom',1,1000,1,3),log:true},P('mu','μ','location',-5,5,0.05,0),P('sigma','σ','scale',0.2,4,0.05,1)],
+    pdf:(x,p)=>{const t=(x-p.mu)/p.sigma,n=p.nu;return Math.exp(lgamma((n+1)/2)-lgamma(n/2))/Math.sqrt(n*Math.PI)*Math.pow(1+t*t/n,-(n+1)/2)/p.sigma;},
+    cdf:(x,p)=>tcdf((x-p.mu)/p.sigma,p.nu),
+    mom:p=>{const n=p.nu;return {mean:n>1?p.mu:NaN,var:n>2?p.sigma**2*n/(n-2):(n>1?Infinity:NaN),skew:n>3?0:NaN,kurt:n>4?6/(n-4):(n>2?Infinity:NaN),median:p.mu,mode:p.mu};},
+    supp:()=>[-Infinity,Infinity], view:()=>[-6,6], ymax:0.5,
+    sample:(r,p)=>p.mu+p.sigma*r.normal()/Math.sqrt(2*r.gamma(p.nu/2)/p.nu),
+    note:p=>`${I('X')} ~ ${I('t')}<sub>${fmt(p.nu,isInt(p.nu)?0:2)}</sub>(${I('μ')} = ${n2(p.mu)}, ${I('σ')} = ${n2(p.sigma)})`,
+    formula:`${I('f')}(${I('x')}) = Γ((${I('ν')}+1)/2) ⁄ [Γ(${I('ν')}/2) √(${I('ν')}π) ${I('σ')}] · (1 + ${I('z')}²/${I('ν')})<sup>−(${I('ν')}+1)/2</sup>`,
+    about:'Shaped like a normal but with heavier tails, controlled by ν (degrees of freedom). It describes a sample mean when σ has to be estimated from small data. Small ν makes extreme values much more likely. By ν ≈ 30 it looks almost like the normal, but μ ± 1.96σ still covers slightly less than 95%; push ν into the hundreds and the coverage closes in on 95%. The ν slider is logarithmic (1 to 1,000), and you can type any whole number into the box. At ν = 1 (the Cauchy distribution) the mean and variance do not exist at all.'},
+  lognormal:{name:'Log-normal',kind:'cont',
+    params:[P('mu','μ','mean of ln X',-1.5,1.5,0.05,0),P('sigma','σ','SD of ln X',0.1,1.5,0.05,0.5)],
+    pdf:(x,p)=>x<=0?0:phi((Math.log(x)-p.mu)/p.sigma)/(x*p.sigma), cdf:(x,p)=>x<=0?0:Phi((Math.log(x)-p.mu)/p.sigma),
+    mom:p=>{const s2=p.sigma**2,e=Math.exp(s2);return {mean:Math.exp(p.mu+s2/2),var:(e-1)*Math.exp(2*p.mu+s2),skew:(e+2)*Math.sqrt(e-1),kurt:Math.exp(4*s2)+2*Math.exp(3*s2)+3*Math.exp(2*s2)-6,median:Math.exp(p.mu),mode:Math.exp(p.mu-s2)};},
+    supp:()=>[0,Infinity], edges:()=>[0], view:()=>[-0.25,8], ymax:1,
+    sample:(r,p)=>Math.exp(p.mu+p.sigma*r.normal()),
+    note:p=>`${I('X')} ~ LogNormal(${I('μ')} = ${n2(p.mu)}, ${I('σ')} = ${n2(p.sigma)})`,
+    formula:`${I('f')}(${I('x')}) = <sup>1</sup>⁄<sub>${I('x')}${I('σ')}√(2π)</sub> · exp( −(ln ${I('x')} − ${I('μ')})² ⁄ 2${I('σ')}² ),&nbsp;&nbsp; ${I('x')} &gt; 0`,
+    about:'If ln X is normal, X is log-normal: always positive and skewed to the right. Incomes, house prices and reaction times often look like this. Here μ and σ describe ln X, not X itself, so the median of X is e^μ and raising σ drags the mean far out into the tail.'},
+  exponential:{name:'Exponential',kind:'cont',
+    params:[P('lambda','λ','rate (events per unit time)',0.1,5,0.05,1)],
+    pdf:(x,p)=>x<0?0:p.lambda*Math.exp(-p.lambda*x), cdf:(x,p)=>x<0?0:1-Math.exp(-p.lambda*x),
+    mom:p=>({mean:1/p.lambda,var:1/p.lambda**2,skew:2,kurt:6,median:Math.LN2/p.lambda,mode:0}),
+    supp:()=>[0,Infinity], edges:()=>[0], view:()=>[-0.4,8], ymax:1.2,
+    sample:(r,p)=>-Math.log(r.u())/p.lambda,
+    note:p=>`${I('X')} ~ Exponential(${I('λ')} = ${n2(p.lambda)})`,
+    formula:`${I('f')}(${I('x')}) = ${I('λ')}e<sup>−${I('λx')}</sup>,&nbsp;&nbsp; ${I('x')} ≥ 0`,
+    about:'The waiting time between events that occur independently at a constant average rate λ, such as calls to a help desk. It is memoryless: having already waited doesn’t change how much longer you should expect to wait. The mean and the SD are both 1/λ, and the shape never changes, only the scale.'},
+  gamma:{name:'Gamma',kind:'cont',
+    params:[P('k','k','shape',0.5,20,0.1,2),P('theta','θ','scale',0.1,3,0.05,1)],
+    pdf:(x,p)=>{if(x<0)return 0;if(x===0)return p.k<1?Infinity:(p.k===1?1/p.theta:0);return Math.exp((p.k-1)*Math.log(x)-x/p.theta-lgamma(p.k)-p.k*Math.log(p.theta));},
+    cdf:(x,p)=>gammaP(p.k,x/p.theta),
+    mom:p=>({mean:p.k*p.theta,var:p.k*p.theta**2,skew:2/Math.sqrt(p.k),kurt:6/p.k,mode:p.k>=1?(p.k-1)*p.theta:0}),
+    supp:()=>[0,Infinity], edges:()=>[0], view:()=>[-0.5,20], ymax:0.5,
+    sample:(r,p)=>p.theta*r.gamma(p.k),
+    note:p=>`${I('X')} ~ Gamma(${I('k')} = ${fmt(p.k,1)}, ${I('θ')} = ${n2(p.theta)})`,
+    formula:`${I('f')}(${I('x')}) = ${I('x')}<sup>${I('k')}−1</sup> e<sup>−${I('x')}/${I('θ')}</sup> ⁄ (Γ(${I('k')}) ${I('θ')}<sup>${I('k')}</sup>),&nbsp;&nbsp; ${I('x')} &gt; 0`,
+    about:'For whole-number k, the total time for k independent exponential waits that each average θ. Small k is strongly right-skewed; push k up and the skewness 2/√k shrinks, so the curve drifts towards a normal (the central limit theorem at work). The exponential (k = 1) and chi-square are special cases.'},
+  beta:{name:'Beta',kind:'cont',
+    params:[P('a','α','shape α (≈ successes + 1)',0.5,10,0.1,2),P('b','β','shape β (≈ failures + 1)',0.5,10,0.1,5)],
+    pdf:(x,p)=>{if(x<0||x>1)return 0;const lb=lgamma(p.a)+lgamma(p.b)-lgamma(p.a+p.b);
+      if(x===0)return p.a<1?Infinity:(p.a===1?Math.exp(-lb):0); if(x===1)return p.b<1?Infinity:(p.b===1?Math.exp(-lb):0);
+      return Math.exp((p.a-1)*Math.log(x)+(p.b-1)*Math.log(1-x)-lb);},
+    cdf:(x,p)=>betaI(x,p.a,p.b),
+    mom:p=>{const a=p.a,b=p.b,s=a+b;const m={mean:a/s,var:a*b/(s*s*(s+1)),skew:2*(b-a)*Math.sqrt(s+1)/((s+2)*Math.sqrt(a*b)),kurt:6*((a-b)**2*(s+1)-a*b*(s+2))/(a*b*(s+2)*(s+3))};
+      if(a>1&&b>1)m.mode=(a-1)/(s-2); else if(a<=1&&b>1)m.mode=0; else if(a>1&&b<=1)m.mode=1; else {m.mode=NaN;m.modeText=(a===1&&b===1)?'any':'0 and 1';}
+      return m;},
+    supp:()=>[0,1], edges:()=>[0,1], view:()=>[-0.05,1.05], ymax:3,
+    sample:(r,p)=>{const g1=r.gamma(p.a),g2=r.gamma(p.b);return g1/(g1+g2);},
+    note:p=>`${I('X')} ~ Beta(${I('α')} = ${fmt(p.a,1)}, ${I('β')} = ${fmt(p.b,1)})`,
+    formula:`${I('f')}(${I('x')}) = ${I('x')}<sup>${I('α')}−1</sup>(1 − ${I('x')})<sup>${I('β')}−1</sup> ⁄ B(${I('α')}, ${I('β')}),&nbsp;&nbsp; 0 &lt; ${I('x')} &lt; 1`,
+    about:'A distribution over proportions and probabilities, living between 0 and 1. A handy reading: after α − 1 successes and β − 1 failures, this is your belief about the true success rate. Equal α and β give a symmetric curve; raising both together (keeping the ratio) makes it narrower, like collecting more data.'},
+  uniform:{name:'Uniform',kind:'cont',
+    params:[P('a','a','lower end',-5,5,0.05,-2),P('b','b','upper end',-5,5,0.05,2)],
+    norm:p=>{let lo=Math.min(p.a,p.b),hi=Math.max(p.a,p.b);if(hi-lo<0.05)hi=lo+0.05;return {a:lo,b:hi};},
+    pdf:(x,p)=>x<p.a||x>p.b?0:1/(p.b-p.a), cdf:(x,p)=>x<=p.a?0:x>=p.b?1:(x-p.a)/(p.b-p.a),
+    mom:p=>({mean:(p.a+p.b)/2,var:(p.b-p.a)**2/12,skew:0,kurt:-1.2,median:(p.a+p.b)/2,mode:NaN,modeText:'any'}),
+    supp:p=>[p.a,p.b], edges:p=>[p.a,p.b], view:()=>[-6,6], ymax:0.4,
+    sample:(r,p)=>p.a+(p.b-p.a)*r.u(),
+    note:p=>`${I('X')} ~ Uniform(${I('a')} = ${n2(p.a)}, ${I('b')} = ${n2(p.b)})`,
+    formula:`${I('f')}(${I('x')}) = <sup>1</sup>⁄<sub>${I('b')} − ${I('a')}</sub>,&nbsp;&nbsp; ${I('a')} ≤ ${I('x')} ≤ ${I('b')}`,
+    about:'Every value between a and b is equally likely, so there is no single mode. It has the lightest possible tails (excess kurtosis −1.2): nothing ever lands outside [a, b], and only about 58% of the area falls within ±1σ, compared with 68% for the normal.'},
+  binomial:{name:'Binomial',kind:'disc',
+    params:[P('n','n','number of trials',1,60,1,20),P('p','p','success probability',0.01,0.99,0.01,0.3)],
+    pdf:(k,p)=>{if(!isInt(k)||k<0||k>p.n)return 0;return Math.exp(lgamma(p.n+1)-lgamma(k+1)-lgamma(p.n-k+1)+k*Math.log(p.p)+(p.n-k)*Math.log(1-p.p));},
+    cdf:(x,p)=>{const k=Math.floor(x);if(k<0)return 0;if(k>=p.n)return 1;let s=0;for(let i=0;i<=k;i++)s+=DISTS.binomial.pdf(i,p);return Math.min(1,s);},
+    mom:p=>{const q=1-p.p,v=p.n*p.p*q;return {mean:p.n*p.p,var:v,skew:(q-p.p)/Math.sqrt(v),kurt:(1-6*p.p*q)/v,mode:Math.min(p.n,Math.floor((p.n+1)*p.p))};},
+    supp:p=>[0,p.n], view:p=>[-1,Math.max(10,p.n)+1], ymax:0.25,
+    sample:(r,p)=>{let c=0;for(let i=0;i<p.n;i++)if(r.u()<p.p)c++;return c;},
+    note:p=>`${I('X')} ~ Binomial(${I('n')} = ${fmt(p.n,0)}, ${I('p')} = ${n2(p.p)})`,
+    formula:`P(${I('X')} = ${I('k')}) = C(${I('n')}, ${I('k')}) ${I('p')}<sup>${I('k')}</sup>(1 − ${I('p')})<sup>${I('n')}−${I('k')}</sup>`,
+    about:'The number of successes in n independent yes/no trials, each succeeding with probability p, such as heads in n coin flips. Mean np, variance np(1 − p). Turn on the reference normal and raise n: the bars settle onto the bell curve, which is why the normal approximation works for large n.'},
+  poisson:{name:'Poisson',kind:'disc',
+    params:[P('lambda','λ','average count per window',0.2,25,0.1,4)],
+    pdf:(k,p)=>(!isInt(k)||k<0)?0:Math.exp(k*Math.log(p.lambda)-p.lambda-lgamma(k+1)),
+    cdf:(x,p)=>{const k=Math.floor(x);if(k<0)return 0;let s=0;for(let i=0;i<=k;i++)s+=DISTS.poisson.pdf(i,p);return Math.min(1,s);},
+    mom:p=>({mean:p.lambda,var:p.lambda,skew:1/Math.sqrt(p.lambda),kurt:1/p.lambda,mode:Math.floor(p.lambda)}),
+    supp:()=>[0,Infinity], view:()=>[-1,36], ymax:0.25,
+    sample:(r,p)=>{const L=Math.exp(-p.lambda);let k=0,q=1;do{k++;q*=r.u();}while(q>L);return k-1;},
+    note:p=>`${I('X')} ~ Poisson(${I('λ')} = ${fmt(p.lambda,1)})`,
+    formula:`P(${I('X')} = ${I('k')}) = ${I('λ')}<sup>${I('k')}</sup> e<sup>−${I('λ')}</sup> ⁄ ${I('k')}!`,
+    about:'The count of events in a fixed window when they happen independently at an average rate λ: emails per hour, typos per page. The mean and the variance are both λ, so the spread grows as the count grows. Small λ is lopsided; large λ looks increasingly normal.'}
+};
+const ORDER_CONT=['normal','skewnormal','t','lognormal','exponential','gamma','beta','uniform'];
+const ORDER_DISC=['binomial','poisson'];
+const N_STEPS=[10,25,50,100,250,500,1000,2500,5000,10000,25000];
+
+/* ---------- formatting ---------- */
+function fmt(v,d=3){
+  if(v===Infinity)return '∞'; if(v===-Infinity)return '−∞';
+  if(v==null||Number.isNaN(v))return '—';
+  if(v!==0&&Math.abs(v)<5e-4)return v.toExponential(1).replace('-','−');
+  const s=v.toFixed(d); return (s.startsWith('-')&&Number(s)!==0)?'−'+s.slice(1):s.replace(/^-/,'');
+}
+const pct=v=>Number.isFinite(v)?(v*100).toFixed(2)+'%':'—';
+function niceUp(v){if(!(v>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(v)));for(const m of [1,1.2,1.5,2,2.5,3,4,5,6,8,10])if(m*e>=v-1e-12)return m*e;return 10*e;}
+function ticks(a,b,n,intOnly){const raw=(b-a)/Math.max(1,n);const e=Math.pow(10,Math.floor(Math.log10(raw)));let step=e;for(const m of [1,2,2.5,5,10]){if(m*e>=raw){step=m*e;break;}}
+  if(intOnly)step=Math.max(1,Math.round(step));const out=[];for(let v=Math.ceil(a/step)*step;v<=b+1e-9;v+=step)out.push(Math.abs(v)<1e-12?0:v);return {vals:out,step};}
+const decFor=step=>step>=1?0:Math.min(4,Math.ceil(-Math.log10(step)-1e-9));
+
+/* ---------- state ---------- */
+const state={dist:'normal',params:{},view:'pdf',bands:true,markers:true,ref:true,auto:false,
+  region:true,regionMode:'between',x1:-1,x2:1,samples:false,nIdx:6,seed:20261013,hover:null,drag:null,
+  test:{design:'one',mu0:500,xbar:512,s:40,n:25,x1:512,s1:40,n1:25,x2:495,s2:45,n2:30,d0:0,dbar:4.5,sd:10,np:20,pd0:0,pooled:false,alpha:0.05,alt:'two',kind:'t'},testPlot:false,
+  pw:{design:'one',delta:12,sigma:40,n:25,alpha:0.05,target:0.8,alt:'two'},
+  ov:{ma:512,sa:40,na:25,mb:495,sb:45,nb:30,margin:20,alpha:0.05}};
+for(const id in DISTS){state.params[id]={};for(const s of DISTS[id].params)state.params[id][s.k]=s.v;}
+const D=()=>DISTS[state.dist];
+function getP(){const d=D();const p={...state.params[state.dist]};return d.norm?d.norm(p):p;}
+
+/* ---------- analysis ---------- */
+function quantile(d,p,q){
+  if(d.kind==='disc'){const hi=d.supp(p)[1];const lim=Number.isFinite(hi)?hi:2000;for(let k=0;k<lim;k++)if(d.cdf(k,p)>=q-1e-12)return k;return lim;}
+  let [lo,hi]=d.supp(p);let g=0;
+  if(!Number.isFinite(lo)){lo=-1;while(d.cdf(lo,p)>q&&g++<200)lo*=2;}
+  if(!Number.isFinite(hi)){hi=Math.max(1,lo+1);g=0;while(d.cdf(hi,p)<q&&g++<200)hi*=2;}
+  for(let i=0;i<90;i++){const m=(lo+hi)/2;if(d.cdf(m,p)<q)lo=m;else hi=m;}
+  return (lo+hi)/2;
+}
+function numMode(d,p){const lo=quantile(d,p,0.001),hi=quantile(d,p,0.999);let best=lo,bv=-1;const n=3000;
+  for(let i=0;i<=n;i++){const x=lo+(hi-lo)*i/n,v=d.pdf(x,p);if(v>bv){bv=v;best=x;}}
+  let a=best-(hi-lo)/n,b=best+(hi-lo)/n;for(let i=0;i<50;i++){const m1=a+(b-a)/3,m2=b-(b-a)/3;if(d.pdf(m1,p)<d.pdf(m2,p))a=m1;else b=m2;}return (a+b)/2;}
+function analyze(d,p){
+  const a={...d.mom(p)};
+  a.sd=Number.isFinite(a.var)?Math.sqrt(a.var):a.var;
+  if(a.median===undefined)a.median=quantile(d,p,0.5);
+  if(a.mode===undefined)a.mode=numMode(d,p);
+  a.bands=[1,2,3].map(k=>{if(!Number.isFinite(a.sd)||!Number.isFinite(a.mean))return NaN;const lo=a.mean-k*a.sd,hi=a.mean+k*a.sd;
+    return d.kind==='disc'? d.cdf(Math.floor(hi+1e-9),p)-d.cdf(Math.ceil(lo-1e-9)-1,p) : d.cdf(hi,p)-d.cdf(lo,p);});
+  return a;
+}
+const NORMAL_BANDS=[0.682689,0.954500,0.997300];
+function refFor(d,p,a){
+  let mu,s,label,hint;
+  if(state.dist==='normal'){mu=0;s=1;label='Standard normal N(0, 1)';hint='Dashed N(0, 1) to compare against';}
+  else if(state.dist==='t'){mu=p.mu;s=p.sigma;label=`Normal limit N(${n2(mu)}, ${n2(s)}²)`;hint='The normal this approaches as ν → ∞';}
+  else{ if(!Number.isFinite(a.mean)||!Number.isFinite(a.sd))return null; mu=a.mean;s=a.sd;label='Normal with the same mean and SD';hint='Dashed normal with the same mean and SD';}
+  return {pdf:x=>phi((x-mu)/s)/s,cdf:x=>Phi((x-mu)/s),peak:1/(s*SQRT2PI),label,hint};
+}
+
+/* ---------- samples ---------- */
+const cache={key:null};const scache={key:null};
+function getSamples(d,p,key){
+  const N=N_STEPS[state.nIdx];const k=key+'|'+N+'|'+state.seed;
+  if(scache.key===k)return scache.val;
+  const r=makeRng(state.seed);const xs=new Float64Array(N);for(let i=0;i<N;i++)xs[i]=d.sample(r,p);
+  const sorted=Float64Array.from(xs).sort();
+  let m=0;for(const x of xs)m+=x;m/=N;let m2=0,m3=0,m4=0;for(const x of xs){const e=x-m;m2+=e*e;m3+=e*e*e;m4+=e*e*e*e;}m2/=N;m3/=N;m4/=N;
+  const val={xs,sorted,N,mean:m,var:m2*N/(N-1),sd:Math.sqrt(m2*N/(N-1)),skew:m3/Math.pow(m2,1.5),kurt:m4/(m2*m2)-3,
+    median:N%2?sorted[(N-1)/2]:(sorted[N/2-1]+sorted[N/2])/2};
+  scache.key=k;scache.val=val;return val;
+}
+
+/* ---------- view ---------- */
+function computeView(d,p,a){
+  if(!state.auto)return d.view(p);
+  let lo=quantile(d,p,0.002),hi=quantile(d,p,0.998);
+  const q1=quantile(d,p,0.25),q3=quantile(d,p,0.75),iqr=Math.max(q3-q1,1e-6);
+  lo=Math.max(lo,a.median-7*iqr);hi=Math.min(hi,a.median+7*iqr);
+  if(d.kind==='disc'){let x0=Math.floor(lo)-1,x1=Math.ceil(hi)+1;while(x1-x0<8){x0--;x1++;}return [x0,x1];}
+  const [s0,s1]=d.supp(p);const span=hi-lo;let x0=lo-span*0.08,x1=hi+span*0.08;
+  if(Number.isFinite(s0)&&s0>=x0-span*0.08)x0=s0-span*0.04;
+  if(Number.isFinite(s1)&&s1<=x1+span*0.08)x1=s1+span*0.04;
+  return [x0,x1];
+}
+
+/* ---------- DOM ---------- */
+const $=s=>document.getElementById(s);
+const canvas=$('cv'),wrap=$('wrap'),tip=$('tip');
+let raf=0;const schedule=()=>{if(!raf)raf=requestAnimationFrame(render);};
+
+function buildChips(){
+  const mk=(id,host)=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=DISTS[id].name;b.dataset.id=id;
+    b.addEventListener('click',()=>{state.dist=id;state.testPlot=false;buildParams();resetRegion();syncChips();schedule();});host.appendChild(b);};
+  ORDER_CONT.forEach(id=>mk(id,$('chipsCont')));ORDER_DISC.forEach(id=>mk(id,$('chipsDisc')));
+}
+function syncChips(){document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===state.dist)));}
+function bindPair(range,num,get,set,dec,map){
+  const to=map?map.to:(v=>v),from=map?map.from:(v=>v);
+  const show=()=>{range.value=to(get());num.value=Number(get()).toFixed(dec());};
+  range.addEventListener('input',()=>{set(from(parseFloat(range.value)));num.value=Number(get()).toFixed(dec());schedule();});
+  num.addEventListener('change',()=>{let v=parseFloat(num.value);if(Number.isNaN(v))v=get();
+    const mn=map?map.min:+range.min,mx=map?map.max:+range.max;v=Math.min(mx,Math.max(mn,v));if(map)v=map.snap(v);set(v);show();schedule();});
+  show();
+}
+// Logarithmic slider for parameters spanning orders of magnitude (e.g. ν from 1 to 1000)
+function logMap(s){const r=Math.log(s.max/s.min),snap=v=>Math.round(v/s.step)*s.step;
+  return {min:s.min,max:s.max,snap,to:v=>Math.round(1000*Math.log(v/s.min)/r),from:t=>Math.min(s.max,Math.max(s.min,snap(s.min*Math.exp(r*t/1000))))};}
+function buildParams(){
+  const host=$('params');host.innerHTML='';const d=D();
+  for(const s of d.params){
+    const id=`p-${state.dist}-${s.k}`;const row=document.createElement('div');row.className='prow';
+    row.innerHTML=`<div class="prow-head"><label for="${id}"><span class="sym">${s.label}</span><span class="pdesc">${s.desc}</span></label><input class="num" type="number" id="${id}-n" min="${s.min}" max="${s.max}" step="${s.step}"></div>${s.log?`<input type="range" id="${id}" min="0" max="1000" step="1">`:`<input type="range" id="${id}" min="${s.min}" max="${s.max}" step="${s.step}">`}`;
+    host.appendChild(row);
+    bindPair(row.querySelector('input[type=range]'),row.querySelector('.num'),()=>state.params[state.dist][s.k],v=>{state.params[state.dist][s.k]=v;},()=>decFor(s.step),s.log?logMap(s):null);
+  }
+}
+function resetRegion(){
+  const d=D(),p=getP(),a=analyze(d,p);let lo,hi;
+  if(Number.isFinite(a.sd)&&Number.isFinite(a.mean)){lo=a.mean-a.sd;hi=a.mean+a.sd;}else{lo=quantile(d,p,0.25);hi=quantile(d,p,0.75);}
+  if(d.kind==='disc'){lo=Math.round(lo);hi=Math.round(hi);}else{lo=Math.round(lo*100)/100;hi=Math.round(hi*100)/100;}
+  state.x1=lo;state.x2=hi;
+}
+function setSeg(host,val){host.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===val)));}
+
+function wire(){
+  buildChips();syncChips();buildParams();
+  $('resetParams').addEventListener('click',()=>{for(const s of D().params)state.params[state.dist][s.k]=s.v;buildParams();resetRegion();schedule();});
+  $('resetAll').addEventListener('click',()=>{state.dist='normal';state.testPlot=false;for(const s of DISTS.normal.params)state.params.normal[s.k]=s.v;
+    state.view='pdf';state.auto=false;state.regionMode='between';$('tgAuto').checked=false;setSeg($('viewMode'),'pdf');setSeg($('regionMode'),'between');
+    buildParams();syncChips();resetRegion();schedule();});
+  const tg=(id,key,after)=>$(id).addEventListener('change',e=>{state[key]=e.target.checked;after&&after();schedule();});
+  tg('tgBands','bands');tg('tgMarkers','markers');tg('tgRef','ref');tg('tgAuto','auto');
+  tg('tgRegion','region',()=>{$('regionSub').hidden=!state.region;});
+  tg('tgSamples','samples',()=>{$('sampleSub').hidden=!state.samples;});
+  $('viewMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.view=b.dataset.v;setSeg($('viewMode'),state.view);schedule();});
+  $('regionMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.regionMode=b.dataset.v;setSeg($('regionMode'),state.regionMode);schedule();});
+  setSeg($('regionMode'),state.regionMode);
+  const dec=()=>D().kind==='disc'?0:2;
+  bindPair($('x1'),$('x1n'),()=>state.x1,v=>{state.x1=v;},dec);
+  bindPair($('x2'),$('x2n'),()=>state.x2,v=>{state.x2=v;},dec);
+  const setBounds=(lo,hi)=>{state.region=true;$('tgRegion').checked=true;$('regionSub').hidden=false;
+    state.regionMode='between';setSeg($('regionMode'),'between');state.x1=lo;state.x2=hi;syncRegionInputs();schedule();};
+  $('pre196').addEventListener('click',()=>{const d=D(),p=getP(),a=analyze(d,p);
+    // For location–scale families use μ and σ directly (for t, σ is the scale, as in a t-based interval)
+    const c=('mu' in p)?p.mu:('xi' in p)?p.xi:a.mean, s=(state.dist==='t'||state.dist==='normal')?p.sigma:a.sd;
+    if(!Number.isFinite(c)||!Number.isFinite(s))return;setBounds(c-1.96*s,c+1.96*s);});
+  $('pre95').addEventListener('click',()=>{const d=D(),p=getP();setBounds(quantile(d,p,0.025),quantile(d,p,0.975));});
+  // hypothesis test
+  const tf={tMu0:'mu0',tXbar:'xbar',tS:'s',tN:'n',tAlpha:'alpha',tX1:'x1',tS1:'s1',tN1:'n1',tX2:'x2',tS2:'s2',tN2:'n2',tD0:'d0',tDbar:'dbar',tSd:'sd',tNp:'np',tPd0:'pd0'};
+  const onTest=()=>{updateTest();if(state.testPlot)applyTestToPlot();};
+  for(const id in tf)$(id).addEventListener('input',()=>{const v=parseFloat($(id).value);state.test[tf[id]]=v;onTest();});
+  $('testDesign').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.test.design=b.dataset.v;setSeg($('testDesign'),b.dataset.v);onTest();});
+  $('testVar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.test.pooled=b.dataset.v==='pooled';setSeg($('testVar'),b.dataset.v);onTest();});
+  $('testToPower').addEventListener('click',()=>{const r=testResult();if(r.err)return;const W=state.pw;
+    W.design=r.design==='two'?'two':'one';W.delta=+(r.est-r.null0).toFixed(4);W.sigma=+r.sdEff.toFixed(4);W.alpha=r.alpha;W.alt=r.alt;
+    W.n=Math.max(2,r.design==='two'?Math.round((r.n1+r.n2)/2):r.n);syncPower();schedule();
+    $('powerCard').scrollIntoView({behavior:'smooth',block:'start'});});
+  // power
+  const pf={pwDelta:'delta',pwSigma:'sigma',pwN:'n',pwAlpha:'alpha',pwTarget:'target'};
+  for(const id in pf)$(id).addEventListener('input',()=>{state.pw[pf[id]]=parseFloat($(id).value);schedule();});
+  $('pwDesign').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.pw.design=b.dataset.v;syncPower();schedule();});
+  $('pwAlt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.pw.alt=b.dataset.v;syncPower();schedule();});
+  syncPower();
+  // overlap
+  const of={ovMa:'ma',ovSa:'sa',ovNa:'na',ovMb:'mb',ovSb:'sb',ovNb:'nb',ovMargin:'margin',ovAlpha:'alpha'};
+  for(const id in of)$(id).addEventListener('input',()=>{state.ov[of[id]]=parseFloat($(id).value);schedule();});
+  $('ovFromTest').addEventListener('click',()=>{const T=state.test,O=state.ov;
+    Object.assign(O,{ma:T.x1,sa:T.s1,na:T.n1,mb:T.x2,sb:T.s2,nb:T.n2,alpha:T.alpha});
+    for(const id in of)$(id).value=O[of[id]];schedule();});
+  $('testKind').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.test.kind=b.dataset.v;setSeg($('testKind'),b.dataset.v);onTest();});
+  $('testAlt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;state.test.alt=b.dataset.v;setSeg($('testAlt'),b.dataset.v);onTest();});
+  $('testPlot').addEventListener('click',()=>{applyTestToPlot();$('wrap').scrollIntoView({behavior:'smooth',block:'nearest'});});
+  updateTest();
+  const nIdx=$('nIdx');nIdx.value=state.nIdx;
+  nIdx.addEventListener('input',()=>{state.nIdx=+nIdx.value;schedule();});
+  $('redraw').addEventListener('click',()=>{state.seed=(state.seed*1664525+1013904223)>>>0;schedule();});
+
+  canvas.addEventListener('pointerdown',onDown);
+  canvas.addEventListener('pointermove',onMove);
+  canvas.addEventListener('pointerup',onUp);canvas.addEventListener('pointercancel',onUp);
+  canvas.addEventListener('pointerleave',()=>{if(!state.drag){state.hover=null;schedule();}});
+  const ro=new ResizeObserver(schedule);ro.observe(wrap);ro.observe($('pwDist'));ro.observe($('pwCurve'));ro.observe($('ovDist'));ro.observe($('ovEq'));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule);
+  new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(schedule);
+}
+
+/* ---------- one-sample hypothesis test ---------- */
+function invertCdf(cdf,pr){let lo=-1e4,hi=1e4;for(let i=0;i<200;i++){const m=(lo+hi)/2;if(cdf(m)<pr)lo=m;else hi=m;}return (lo+hi)/2;}
+function testResult(){
+  const T=state.test,z=T.kind==='z',D=T.design,minN=z?1:2;
+  const need=D==='one'?[T.mu0,T.xbar,T.s,T.n]:D==='paired'?[T.dbar,T.sd,T.np,T.pd0]:[T.x1,T.s1,T.n1,T.x2,T.s2,T.n2,T.d0];
+  if(![...need,T.alpha].every(Number.isFinite))return {err:'Fill in every field with a number.'};
+  if(!(T.alpha>0&&T.alpha<1))return {err:'α must be between 0 and 1, for example 0.05.'};
+  let est,null0,se,df,sdEff,parts,nInfo;
+  if(D==='two'){
+    const n1=Math.round(T.n1),n2=Math.round(T.n2);
+    if(n1<minN||n2<minN)return {err:z?'Each group needs at least 1 observation.':'Each group needs at least 2 observations for a t-test.'};
+    if(!(T.s1>0&&T.s2>0))return {err:'Both standard deviations must be greater than 0.'};
+    const v1=T.s1**2/n1,v2=T.s2**2/n2,sp=Math.sqrt(((n1-1)*T.s1**2+(n2-1)*T.s2**2)/Math.max(1,n1+n2-2));
+    est=T.x1-T.x2;null0=T.d0;sdEff=z?Math.sqrt((T.s1**2+T.s2**2)/2):sp;nInfo={n1,n2};
+    if(z){se=Math.sqrt(v1+v2);df=Infinity;parts=`Standard error = √(σ₁²/n₁ + σ₂²/n₂) = ${fmt(se,3)}`;}
+    else if(T.pooled){se=sp*Math.sqrt(1/n1+1/n2);df=n1+n2-2;parts=`Pooled SD sₚ = ${fmt(sp,3)}; standard error = sₚ·√(1/n₁ + 1/n₂) = ${fmt(se,3)}; df = n₁ + n₂ − 2 = ${df}`;}
+    else{se=Math.sqrt(v1+v2);df=(v1+v2)**2/(v1*v1/(n1-1)+v2*v2/(n2-1));parts=`Standard error = √(s₁²/n₁ + s₂²/n₂) = ${fmt(se,3)}; Welch–Satterthwaite df = ${fmt(df,2)}`;}
+  }else{
+    const paired=D==='paired',n=Math.round(paired?T.np:T.n),s=paired?T.sd:T.s;
+    if(n<minN)return {err:z?'Sample size must be at least 1.':`A t-test needs at least 2 ${paired?'pairs':'observations'} (so df = n − 1 ≥ 1).`};
+    if(!(s>0))return {err:'The standard deviation must be greater than 0.'};
+    est=paired?T.dbar:T.xbar;null0=paired?T.pd0:T.mu0;se=s/Math.sqrt(n);df=z?Infinity:n-1;sdEff=s;nInfo={n};
+    const sl=paired?(z?'σ_d':'s_d'):(z?'σ':'s');
+    parts=`Standard error = ${sl}/√n = ${fmt(s,2)}/√${n} = ${fmt(se,3)}`+(z?'':`; df = n − 1 = ${df}`);
+  }
+  const stat=(est-null0)/se;
+  const cdf=z?Phi:(x=>tcdf(x,df)),q=pr=>invertCdf(cdf,pr);
+  const p=T.alt==='two'?Math.min(1,2*(1-cdf(Math.abs(stat)))):T.alt==='less'?cdf(stat):1-cdf(stat);
+  const crit=T.alt==='two'?q(1-T.alpha/2):T.alt==='less'?q(T.alpha):q(1-T.alpha);
+  let ciLo=-Infinity,ciHi=Infinity;
+  if(T.alt==='two'){ciLo=est-crit*se;ciHi=est+crit*se;}
+  else if(T.alt==='less')ciHi=est+q(1-T.alpha)*se; else ciLo=est-q(1-T.alpha)*se;
+  return {...T,...nInfo,z,df,se,stat,p,crit,ciLo,ciHi,reject:p<T.alpha,est,null0,sdEff,parts,d:(est-null0)/sdEff};
+}
+const TEST_NAMES={one:{par:'<i>μ</i>',parT:'μ',est:'x̄'},paired:{par:'<i>μ</i><sub>d</sub>',parT:'μ_d',est:'d̄'},two:{par:'<i>μ</i><sub>1</sub> − <i>μ</i><sub>2</sub>',parT:'μ₁ − μ₂',est:'x̄₁ − x̄₂'}};
+const fp=p=>p<0.0001?'< 0.0001':p.toFixed(4);
+function updateTest(){
+  const r=testResult(),T=state.test,z=T.kind==='z',sym=z?'z':'t',D=T.design,N=TEST_NAMES[D];
+  $('tSLabel').innerHTML=z?'Population SD <i>σ</i>':'Sample SD <i>s</i>';
+  $('tS1Label').innerHTML=z?'Group 1 population SD <i>σ</i><sub>1</sub>':'Group 1 SD <i>s</i><sub>1</sub>';
+  $('tS2Label').innerHTML=z?'Group 2 population SD <i>σ</i><sub>2</sub>':'Group 2 SD <i>s</i><sub>2</sub>';
+  $('tSdLabel').innerHTML=z?'Population SD of differences <i>σ</i><sub>d</sub>':'SD of differences <i>s</i><sub>d</sub>';
+  $('fOne').hidden=D!=='one';$('fTwo').hidden=D!=='two';$('fPaired').hidden=D!=='paired';$('testVar').hidden=!(D==='two'&&!z);
+  $('kObs').textContent=`${sym} observed`;$('kCrit').textContent=`${sym} critical`;
+  const op={two:'≠',less:'&lt;',greater:'&gt;'}[T.alt];
+  const nv=D==='one'?T.mu0:D==='paired'?T.pd0:T.d0,nvs=Number.isFinite(nv)?fmt(nv,2).replace(/\.00$/,''):'?';
+  $('testHyp').innerHTML=`H<sub>0</sub>: ${N.par} = ${nvs} &nbsp;vs.&nbsp; H<sub>1</sub>: ${N.par} ${op} ${nvs}`;
+  const meta=$('testMeta');
+  if(r.err){for(const id of ['vObs','vCrit','vP','vDec'])$(id).textContent='—';$('decTile').classList.remove('reject');meta.textContent=r.err;meta.classList.add('err');$('testPlot').disabled=true;return;}
+  meta.classList.remove('err');$('testPlot').disabled=false;
+  $('vObs').textContent=fmt(r.stat,3);
+  $('vCrit').textContent=(r.alt==='two'?'±':'')+fmt(r.alt==='two'?Math.abs(r.crit):r.crit,3);
+  $('vP').textContent=fp(r.p);
+  $('vDec').textContent=r.reject?'Reject H₀':'Fail to reject H₀';$('decTile').classList.toggle('reject',r.reject);
+  const pct2=Math.round((1-r.alpha)*1000)/10;
+  const ci=r.alt==='two'?`${pct2}% CI for ${N.parT}: [${fmt(r.ciLo,2)}, ${fmt(r.ciHi,2)}]`:r.alt==='less'?`${pct2}% upper bound for ${N.parT}: ${fmt(r.ciHi,2)}`:`${pct2}% lower bound for ${N.parT}: ${fmt(r.ciLo,2)}`;
+  const cmp=r.alt==='two'?`|${sym}| = ${fmt(Math.abs(r.stat),3)} ${Math.abs(r.stat)>Math.abs(r.crit)?'>':'≤'} ${fmt(Math.abs(r.crit),3)}`
+    :`${sym} = ${fmt(r.stat,3)} ${r.alt==='less'?(r.stat<r.crit?'<':'≥'):(r.stat>r.crit?'>':'≤')} ${fmt(r.crit,3)}`;
+  const dAbs=Math.abs(r.d),dWord=dAbs<0.2?'negligible':dAbs<0.5?'small':dAbs<0.8?'medium':'large';
+  meta.textContent=`${r.parts}. `+
+    `The estimate ${N.est} = ${fmt(r.est,2)} is ${fmt(Math.abs(r.stat),2)} standard errors ${r.stat>=0?'above':'below'} the hypothesized ${fmt(r.null0,2)}. `+
+    `Cohen's d = ${fmt(r.d,2)} (${dWord} by the usual rule of thumb). `+
+    `If H₀ were true, a result at least this extreme would happen with probability ${fp(r.p)}. `+
+    `${r.reject?`p < α (${r.alpha}) and ${cmp}, so reject H₀.`:`p ≥ α (${r.alpha}) and ${cmp}, so fail to reject H₀.`} ${ci}.`+
+    (!r.z&&r.df>1000?' The plot caps ν at 1,000; the numbers above use the exact df.':'');
+}
+
+/* ---------- power and sample size ---------- */
+// Noncentral t CDF: P(T ≤ t) = ∫ Φ(t·c/√df − ncp) · f_chi(c; df) dc, integrated with Simpson's rule
+function nctCdf(t,df,ncp){
+  if(!Number.isFinite(df)||df>2e4)return Phi(t-ncp);
+  const r=Math.sqrt(df),lo=Math.max(1e-9,r-9),hi=r+9,n=400,h=(hi-lo)/n,lg=lgamma(df/2);
+  let s=0;for(let i=0;i<=n;i++){const c=lo+i*h;const f=Math.exp((1-df/2)*Math.LN2+(df-1)*Math.log(c)-c*c/2-lg)*Phi(t*c/r-ncp);s+=(i===0||i===n)?f:(i%2?4*f:2*f);}
+  return Math.min(1,Math.max(0,s*h/3));
+}
+function powerAt(n,W){
+  const two=W.design==='two',df=two?2*n-2:n-1,se=two?W.sigma*Math.sqrt(2/n):W.sigma/Math.sqrt(n),ncp=W.delta/se,tc=x=>tcdf(x,df);
+  let crit,power;
+  if(W.alt==='two'){crit=invertCdf(tc,1-W.alpha/2);power=1-nctCdf(crit,df,ncp)+nctCdf(-crit,df,ncp);}
+  else if(W.alt==='greater'){crit=invertCdf(tc,1-W.alpha);power=1-nctCdf(crit,df,ncp);}
+  else{crit=invertCdf(tc,W.alpha);power=nctCdf(crit,df,ncp);}
+  return {df,se,ncp,crit,power:Math.min(1,Math.max(0,power))};
+}
+function nNeeded(W){
+  const ok=n=>powerAt(n,W).power>=W.target;let hi=2;
+  while(!ok(hi)){hi*=2;if(hi>1e6)return null;}
+  let lo=Math.max(2,Math.floor(hi/2));if(ok(lo))return lo;
+  while(hi-lo>1){const m=Math.floor((lo+hi)/2);if(ok(m))hi=m;else lo=m;}
+  return hi;
+}
+function syncPower(){
+  const W=state.pw;const vals={pwDelta:W.delta,pwSigma:W.sigma,pwN:W.n,pwAlpha:W.alpha,pwTarget:W.target};
+  for(const id in vals)if(document.activeElement!==$(id))$(id).value=vals[id];
+  setSeg($('pwDesign'),W.design);setSeg($('pwAlt'),W.alt);
+  $('pwNLabel').innerHTML=W.design==='two'?'Sample size per group <i>n</i>':'Sample size <i>n</i>';
+}
+function prepCanvas(cv){
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);return {ctx,W,H};
+}
+function miniFrame(ctx,W,H,x0,x1,ymax,C,o){
+  const L=42,R=10,T=10,B=34,pw=W-L-R,ph=H-T-B;
+  const X=x=>L+(x-x0)/(x1-x0)*pw,Y=y=>T+(1-y/ymax)*ph;
+  ctx.font=`10.5px ${MONO}`;ctx.lineWidth=1;ctx.strokeStyle=C.grid;ctx.fillStyle=C.muted;
+  const xt=ticks(x0,x1,Math.max(3,Math.floor(pw/70)),o.intX),yt=ticks(0,ymax,4);
+  ctx.textAlign='center';ctx.textBaseline='top';
+  for(const v of xt.vals){const px=Math.round(X(v))+.5;ctx.beginPath();ctx.moveTo(px,T);ctx.lineTo(px,T+ph);ctx.stroke();ctx.fillText(fmt(v,decFor(xt.step)),px,T+ph+5);}
+  ctx.textAlign='right';ctx.textBaseline='middle';
+  for(const v of yt.vals){const py=Math.round(Y(v))+.5;ctx.beginPath();ctx.moveTo(L,py);ctx.lineTo(L+pw,py);ctx.stroke();ctx.fillText(o.pctY?Math.round(v*100)+'%':fmt(v,decFor(yt.step)),L-6,py);}
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.font=`11px ${BODY}`;ctx.fillText(o.xLabel,L+pw/2,H-4);
+  ctx.strokeStyle=C.muted;ctx.beginPath();ctx.moveTo(L,Math.round(Y(0))+.5);ctx.lineTo(L+pw,Math.round(Y(0))+.5);ctx.stroke();
+  return {X,Y,L,T,pw,ph};
+}
+function pill(ctx,text,cx,cy,bg,fg,minX,maxX){ctx.font=`600 10.5px ${MONO}`;const w=ctx.measureText(text).width+10;cx=Math.min(maxX-w/2,Math.max(minX+w/2,cx));
+  ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(cx-w/2,cy-8,w,16,8);ctx.fill();ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,cx,cy+.5);}
+let pwKey=null;
+function renderPower(C){
+  const W={...state.pw};W.n=Math.round(W.n);
+  const cv1=$('pwDist'),cv2=$('pwCurve');
+  const key=JSON.stringify(W)+cv1.clientWidth+'x'+cv1.clientHeight+cv2.clientWidth+C.accent+C.bg;
+  if(key===pwKey)return;pwKey=key;
+  const meta=$('pwMeta'),setT=(p,b,d,n)=>{$('pwPower').textContent=p;$('pwBeta').textContent=b;$('pwD').textContent=d;$('pwNeed').textContent=n;};
+  let err=null;
+  if(![W.delta,W.sigma,W.n,W.alpha,W.target].every(Number.isFinite))err='Fill in every field with a number.';
+  else if(!(W.sigma>0))err='The standard deviation must be greater than 0.';
+  else if(W.n<2)err='Sample size must be at least 2.';
+  else if(!(W.alpha>0&&W.alpha<1))err='α must be between 0 and 1, for example 0.05.';
+  else if(!(W.target>0&&W.target<1))err='Target power must be between 0 and 1, for example 0.8.';
+  if(err){setT('—','—','—','—');meta.textContent=err;meta.classList.add('err');for(const cv of [cv1,cv2])prepCanvas(cv);return;}
+  meta.classList.remove('err');
+  const r=powerAt(W.n,W),need=nNeeded(W),two=W.design==='two',d=W.delta/W.sigma;
+  $('pwNeedK').textContent=`n for ${Math.round(W.target*100)}% power`+(two?' (per group)':'');
+  setT(pct(r.power),pct(1-r.power),fmt(d,2),need==null?'—':need.toLocaleString());
+
+  // chart 1: sampling distributions of the test statistic under H0 and H1
+  {const {ctx,W:w,H:h}=prepCanvas(cv1);if(w&&h){
+    const lo=Math.min(-4,r.ncp-4),hi=Math.max(4,r.ncp+4),n=240,hh=(hi-lo)/n*0.5;
+    const f0=x=>DISTS.t.pdf(x,{nu:r.df,mu:0,sigma:1}),f1=x=>(nctCdf(x+hh,r.df,r.ncp)-nctCdf(x-hh,r.df,r.ncp))/(2*hh);
+    const xs=[],y0=[],y1=[];let mx=0;for(let i=0;i<=n;i++){const x=lo+(hi-lo)*i/n;xs.push(x);y0.push(f0(x));y1.push(Math.max(0,f1(x)));mx=Math.max(mx,y0[i],y1[i]);}
+    const ym=niceUp(mx*1.25),F=miniFrame(ctx,w,h,lo,hi,ym,C,{xLabel:'test statistic t'});
+    ctx.save();ctx.beginPath();ctx.rect(F.L,F.T,F.pw,F.ph);ctx.clip();
+    const rej=W.alt==='two'?[[lo,-Math.abs(r.crit)],[Math.abs(r.crit),hi]]:W.alt==='greater'?[[r.crit,hi]]:[[lo,r.crit]];
+    const acc=W.alt==='two'?[[-Math.abs(r.crit),Math.abs(r.crit)]]:W.alt==='greater'?[[lo,r.crit]]:[[r.crit,hi]];
+    const area=(ys,a,b,style)=>{ctx.beginPath();let st=false;for(let i=0;i<=n;i++){const x=xs[i];if(x<a||x>b)continue;if(!st){ctx.moveTo(F.X(x),F.Y(0));st=true;}ctx.lineTo(F.X(x),F.Y(ys[i]));}
+      if(!st)return;const last=Math.min(b,hi);ctx.lineTo(F.X(last),F.Y(0));ctx.closePath();ctx.fillStyle=style;ctx.fill();};
+    for(const [a,b] of acc)area(y1,a,b,rgba(C.ghost,0.3));
+    for(const [a,b] of rej)area(y1,a,b,rgba(C.sample,0.45));
+    for(const [a,b] of rej)area(y0,a,b,rgba(C.accent,0.5));
+    const line=(ys,col,wd,dash)=>{ctx.beginPath();ys.forEach((y,i)=>{i?ctx.lineTo(F.X(xs[i]),F.Y(y)):ctx.moveTo(F.X(xs[i]),F.Y(y));});ctx.setLineDash(dash);ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.stroke();ctx.setLineDash([]);};
+    line(y0,C.ghost,2,[]);line(y1,C.sample,2,[]);
+    ctx.strokeStyle=C.ink;ctx.lineWidth=1;ctx.setLineDash([4,3]);
+    for(const c of (W.alt==='two'?[-Math.abs(r.crit),Math.abs(r.crit)]:[r.crit])){const px=Math.round(F.X(c))+.5;ctx.beginPath();ctx.moveTo(px,F.T+20);ctx.lineTo(px,F.T+F.ph);ctx.stroke();}
+    ctx.setLineDash([]);ctx.restore();
+    pill(ctx,'H₀',F.X(0),F.Y(f0(0))-12,C.ghost,C.surface,F.L,F.L+F.pw);
+    if(Math.abs(r.ncp)>0.3){const i1=y1.indexOf(Math.max(...y1));pill(ctx,'H₁',F.X(xs[i1]),F.Y(y1[i1])-12,C.sample,C.surface,F.L,F.L+F.pw);}
+    pill(ctx,`critical t = ${W.alt==='two'?'±':''}${fmt(W.alt==='two'?Math.abs(r.crit):r.crit,2)}`,F.X(W.alt==='less'?r.crit:Math.abs(r.crit)),F.T+9,C.surface,C.ink,F.L,F.L+F.pw);
+  }}
+
+  // chart 2: power curve against n
+  {const {ctx,W:w,H:h}=prepCanvas(cv2);if(w&&h){
+    let nMax=Math.max(30,W.n*2,need?Math.ceil(need*1.4):0);nMax=Math.min(nMax,need?Math.max(need*1.4,W.n*1.2):W.n*3,20000);nMax=Math.max(nMax,W.n+5,10);
+    const pts=[],steps=70;let prev=-1;for(let i=0;i<=steps;i++){const nn=Math.max(2,Math.round(2+(nMax-2)*i/steps));if(nn===prev)continue;prev=nn;pts.push([nn,powerAt(nn,W).power]);}
+    const F=miniFrame(ctx,w,h,0,nMax,1,C,{xLabel:two?'sample size per group n':'sample size n',intX:true,pctY:true});
+    ctx.save();ctx.beginPath();ctx.rect(F.L,F.T-2,F.pw,F.ph+4);ctx.clip();
+    ctx.setLineDash([5,4]);ctx.strokeStyle=C.ghost;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(F.L,F.Y(W.target));ctx.lineTo(F.L+F.pw,F.Y(W.target));ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();pts.forEach(([x,y],i)=>{i?ctx.lineTo(F.X(x),F.Y(y)):ctx.moveTo(F.X(x),F.Y(y));});ctx.lineTo(F.X(pts[pts.length-1][0]),F.Y(0));ctx.lineTo(F.X(pts[0][0]),F.Y(0));ctx.closePath();ctx.fillStyle=rgba(C.accent,0.08);ctx.fill();
+    ctx.beginPath();pts.forEach(([x,y],i)=>{i?ctx.lineTo(F.X(x),F.Y(y)):ctx.moveTo(F.X(x),F.Y(y));});ctx.strokeStyle=C.accent;ctx.lineWidth=2.2;ctx.stroke();
+    const dot=(x,y,col)=>{ctx.fillStyle=C.surface;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(F.X(x),F.Y(y),4.5,0,7);ctx.fill();ctx.stroke();};
+    if(need&&need<=nMax){ctx.setLineDash([2,3]);ctx.strokeStyle=C.sample;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(F.X(need),F.Y(W.target));ctx.lineTo(F.X(need),F.Y(0));ctx.stroke();ctx.setLineDash([]);dot(need,powerAt(need,W).power,C.sample);}
+    dot(W.n,r.power,C.accent);ctx.restore();
+    const yA=F.Y(r.power)+(r.power>0.85?16:-14);
+    pill(ctx,`n = ${W.n}: ${Math.round(r.power*100)}%`,F.X(W.n),yA,C.accent,C.surface,F.L,F.L+F.pw);
+    if(need&&need<=nMax&&Math.abs(F.X(need)-F.X(W.n))>60)pill(ctx,`n = ${need}`,F.X(need),F.Y(W.target)+(W.target>0.85?16:-14),C.sample,C.surface,F.L,F.L+F.pw);
+  }}
+
+  const dAbs=Math.abs(d),dWord=dAbs<0.2?'negligible':dAbs<0.5?'small':dAbs<0.8?'medium':'large';
+  const unit=two?' per group':'';
+  const wrongWay=(W.alt==='greater'&&W.delta<0)||(W.alt==='less'&&W.delta>0);
+  meta.textContent=
+    `With n = ${W.n}${unit}, a true difference of ${fmt(W.delta,2)} (Cohen's d = ${fmt(d,2)}, ${dWord}) is detected ${pct(r.power)} of the time at α = ${W.alpha}, and missed ${pct(1-r.power)} of the time. `+
+    (W.delta===0?'With δ = 0 there is no real effect, so "power" equals the false-alarm rate α. ':'')+
+    (wrongWay?'The true difference points the opposite way from this one-sided alternative, so the test almost never rejects. ':'')+
+    (need==null?`No sample size up to 1,000,000 reaches ${Math.round(W.target*100)}% power. `:`To reach ${Math.round(W.target*100)}% power you need n = ${need.toLocaleString()}${unit}${two?` (${(2*need).toLocaleString()} in total)`:''}. `)+
+    `Noncentrality δ/SE = ${fmt(W.delta,2)}/${fmt(r.se,3)} = ${fmt(r.ncp,3)}; df = ${r.df}. Power uses the exact noncentral t distribution.`;
+}
+function applyTestToPlot(){
+  const r=testResult();if(r.err)return;
+  const want=r.z?'normal':'t',P=state.params[want];P.mu=0;P.sigma=1;if(want==='t')P.nu=Math.min(1000,r.df);
+  state.dist=want;state.testPlot=true;
+  state.auto=false;$('tgAuto').checked=false;state.view='pdf';setSeg($('viewMode'),'pdf');
+  state.bands=false;$('tgBands').checked=false;state.markers=false;$('tgMarkers').checked=false;
+  state.region=true;$('tgRegion').checked=true;$('regionSub').hidden=false;
+  if(r.alt==='two'){state.regionMode='outside';state.x1=-Math.abs(r.crit);state.x2=Math.abs(r.crit);}
+  else if(r.alt==='less'){state.regionMode='left';state.x1=r.crit;}
+  else{state.regionMode='right';state.x2=r.crit;}
+  setSeg($('regionMode'),state.regionMode);buildParams();syncChips();syncRegionInputs();schedule();
+}
+// The overlay is drawn only while the plot still shows the test's own null distribution
+function testOverlay(){
+  if(!state.testPlot)return null;const r=testResult();if(r.err)return null;
+  const want=r.z?'normal':'t';if(state.dist!==want)return null;const P=state.params[want];
+  if(P.mu!==0||P.sigma!==1||(want==='t'&&P.nu!==Math.min(1000,r.df)))return null;return r;
+}
+
+/* ---------- overlap and equivalence (TOST) ---------- */
+function overlapResult(){
+  const o=state.ov;
+  if(![o.ma,o.sa,o.na,o.mb,o.sb,o.nb,o.margin,o.alpha].every(Number.isFinite))return {err:'Fill in every field with a number.'};
+  const na=Math.round(o.na),nb=Math.round(o.nb);
+  if(na<2||nb<2)return {err:'Each group needs at least 2 observations.'};
+  if(!(o.sa>0&&o.sb>0))return {err:'Both standard deviations must be greater than 0.'};
+  if(!(o.margin>0))return {err:'The equivalence margin Δ must be greater than 0: it is the smallest difference you would care about.'};
+  if(!(o.alpha>0&&o.alpha<0.5))return {err:'α must be between 0 and 0.5, for example 0.05.'};
+  const fa=x=>phi((x-o.ma)/o.sa)/o.sa,fb=x=>phi((x-o.mb)/o.sb)/o.sb;
+  const lo=Math.min(o.ma-8*o.sa,o.mb-8*o.sb),hi=Math.max(o.ma+8*o.sa,o.mb+8*o.sb),N=4000,h=(hi-lo)/N;
+  let ovl=0;for(let i=0;i<=N;i++){const x=lo+i*h,m=Math.min(fa(x),fb(x));ovl+=(i===0||i===N)?m:(i%2?4*m:2*m);}ovl=Math.min(1,ovl*h/3);
+  const diff=o.ma-o.mb,ps=Phi(diff/Math.sqrt(o.sa**2+o.sb**2));
+  const sp=Math.sqrt(((na-1)*o.sa**2+(nb-1)*o.sb**2)/(na+nb-2)),d=diff/sp;
+  const va=o.sa**2/na,vb=o.sb**2/nb,se=Math.sqrt(va+vb),df=(va+vb)**2/(va*va/(na-1)+vb*vb/(nb-1)),tc=x=>tcdf(x,df);
+  const tLow=(diff+o.margin)/se,tHigh=(diff-o.margin)/se,pLow=1-tc(tLow),pHigh=tc(tHigh),pT=Math.max(pLow,pHigh);
+  const q1=invertCdf(tc,1-o.alpha),q2=invertCdf(tc,1-o.alpha/2);
+  const pD=Math.min(1,2*(1-tc(Math.abs(diff)/se)));
+  const ciG=(m,s,n)=>{const q=invertCdf(x=>tcdf(x,n-1),1-o.alpha/2);return [m-q*s/Math.sqrt(n),m+q*s/Math.sqrt(n)];};
+  return {...o,na,nb,fa,fb,ovl,ps,d,diff,se,df,tLow,tHigh,pLow,pHigh,pT,equiv:pT<o.alpha,pD,sig:pD<o.alpha,
+    ciT:[diff-q1*se,diff+q1*se],ciD:[diff-q2*se,diff+q2*se],ciA:ciG(o.ma,o.sa,na),ciB:ciG(o.mb,o.sb,nb)};
+}
+const pq=p=>p<0.0001?"p < 0.0001":"p = "+p.toFixed(4);
+let ovKey=null;
+function renderOverlap(C){
+  const cv1=$('ovDist'),cv2=$('ovEq');
+  const key=JSON.stringify(state.ov)+cv1.clientWidth+'x'+cv1.clientHeight+cv2.clientWidth+'x'+cv2.clientHeight+C.accent+C.bg;
+  if(key===ovKey)return;ovKey=key;
+  const r=overlapResult(),meta=$('ovMeta'),tile=$('ovVerdictTile');
+  tile.classList.remove('reject','equiv');
+  if(r.err){for(const id of ['ovOvl','ovPs','ovPt','ovVerdict'])$(id).textContent='—';meta.textContent=r.err;meta.classList.add('err');prepCanvas(cv1);prepCanvas(cv2);return;}
+  meta.classList.remove('err');
+  $('ovOvl').textContent=pct(r.ovl);$('ovPs').textContent=pct(r.ps);$('ovPt').textContent=fp(r.pT);
+  let verdict,cls='';
+  if(r.equiv&&r.sig){verdict='Different, but trivially';cls='equiv';}
+  else if(r.equiv){verdict='Equivalent within ±Δ';cls='equiv';}
+  else if(r.sig){verdict='Meaningfully different';cls='reject';}
+  else verdict='Inconclusive';
+  $('ovVerdict').textContent=verdict;if(cls)tile.classList.add(cls);
+
+  // chart 1: both curves with the shared area
+  {const {ctx,W:w,H:h}=prepCanvas(cv1);if(w&&h){
+    const x0=Math.min(r.ma-4*r.sa,r.mb-4*r.sb),x1=Math.max(r.ma+4*r.sa,r.mb+4*r.sb),n=300;
+    const xs=[],ya=[],yb=[];let mx=0;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n;xs.push(x);ya.push(r.fa(x));yb.push(r.fb(x));mx=Math.max(mx,ya[i],yb[i]);}
+    const ym=niceUp(mx*1.25),F=miniFrame(ctx,w,h,x0,x1,ym,C,{xLabel:'value'});
+    ctx.save();ctx.beginPath();ctx.rect(F.L,F.T,F.pw,F.ph);ctx.clip();
+    const area=(ys,style)=>{ctx.beginPath();ctx.moveTo(F.X(xs[0]),F.Y(0));ys.forEach((y,i)=>ctx.lineTo(F.X(xs[i]),F.Y(y)));ctx.lineTo(F.X(xs[n]),F.Y(0));ctx.closePath();ctx.fillStyle=style;ctx.fill();};
+    area(ya,rgba(C.accent,0.08));area(yb,rgba(C.sample,0.08));area(ya.map((y,i)=>Math.min(y,yb[i])),rgba(C.ink,0.2));
+    const line=(ys,col)=>{ctx.beginPath();ys.forEach((y,i)=>{i?ctx.lineTo(F.X(xs[i]),F.Y(y)):ctx.moveTo(F.X(xs[i]),F.Y(y));});ctx.strokeStyle=col;ctx.lineWidth=2.2;ctx.stroke();};
+    line(ya,C.accent);line(yb,C.sample);
+    ctx.setLineDash([4,3]);ctx.lineWidth=1;
+    for(const [m,col] of [[r.ma,C.accent],[r.mb,C.sample]]){ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(F.X(m),F.T+20);ctx.lineTo(F.X(m),F.T+F.ph);ctx.stroke();}
+    ctx.setLineDash([]);ctx.restore();
+    const pa=F.X(r.ma),pb=F.X(r.mb),sep=Math.abs(pa-pb)<36?(pa<=pb?-18:18):0;
+    pill(ctx,'A',pa+sep,F.T+9,C.accent,C.surface,F.L,F.L+F.pw);pill(ctx,'B',pb-sep,F.T+9,C.sample,C.surface,F.L,F.L+F.pw);
+    pill(ctx,`overlap ${Math.round(r.ovl*100)}%`,F.X((r.ma+r.mb)/2),F.Y(Math.min(r.fa((r.ma+r.mb)/2),r.fb((r.ma+r.mb)/2))*0.45),C.surface,C.ink,F.L,F.L+F.pw);
+  }}
+
+  // chart 2: difference A − B against the equivalence zone
+  {const {ctx,W:w,H:h}=prepCanvas(cv2);if(w&&h){
+    const L=42,R=14,pw=w-L-R,M=r.margin;
+    const span=Math.max(M*1.6,Math.abs(r.ciD[0])*1.15,Math.abs(r.ciD[1])*1.15);
+    const X=x=>L+(x+span)/(2*span)*pw;
+    const top=14,bot=h-34;
+    ctx.fillStyle=rgba(C.accent,0.14);ctx.fillRect(X(-M),top,X(M)-X(-M),bot-top);
+    ctx.strokeStyle=C.accent;ctx.setLineDash([3,3]);ctx.lineWidth=1;for(const v of [-M,M]){ctx.beginPath();ctx.moveTo(X(v)+.5,top);ctx.lineTo(X(v)+.5,bot);ctx.stroke();}
+    ctx.setLineDash([]);ctx.strokeStyle=C.muted;ctx.beginPath();ctx.moveTo(X(0)+.5,top);ctx.lineTo(X(0)+.5,bot);ctx.stroke();
+    const xt=ticks(-span,span,Math.max(3,Math.floor(pw/70)));ctx.font=`10.5px ${MONO}`;ctx.fillStyle=C.muted;ctx.textAlign='center';ctx.textBaseline='top';
+    ctx.strokeStyle=C.muted;ctx.beginPath();ctx.moveTo(L,bot+.5);ctx.lineTo(L+pw,bot+.5);ctx.stroke();
+    for(const v of xt.vals){ctx.fillText(fmt(v,decFor(xt.step)),X(v),bot+5);}
+    ctx.font=`11px ${BODY}`;ctx.textBaseline='alphabetic';ctx.fillText('difference in means, A − B',L+pw/2,h-4);
+    const bar=(ci,y,wd,col,dash)=>{ctx.strokeStyle=col;ctx.lineWidth=wd;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(X(Math.max(ci[0],-span)),y);ctx.lineTo(X(Math.min(ci[1],span)),y);ctx.stroke();ctx.setLineDash([]);
+      ctx.lineWidth=1.5;for(const v of ci)if(Math.abs(v)<=span){ctx.beginPath();ctx.moveTo(X(v),y-6);ctx.lineTo(X(v),y+6);ctx.stroke();}};
+    const midY=(top+bot)/2,col=r.equiv?C.accent:C.ink;
+    bar(r.ciD,midY+16,1.6,C.ghost,[5,3]);bar(r.ciT,midY-6,5,col,[]);
+    ctx.fillStyle=C.surface;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(r.diff),midY-6,5,0,7);ctx.fill();ctx.stroke();
+    pill(ctx,`−Δ`,X(-M),top+9,C.accent,C.surface,L,L+pw);pill(ctx,`+Δ`,X(M),top+9,C.accent,C.surface,L,L+pw);
+  }}
+
+  const pc=Math.round((1-2*r.alpha)*1000)/10,pc2=Math.round((1-r.alpha)*1000)/10;
+  const ciOverlap=r.ciA[1]>=r.ciB[0]&&r.ciB[1]>=r.ciA[0];
+  const verdictText={
+    'Equivalent within ±Δ':`The ${pc}% interval for the difference [${fmt(r.ciT[0],2)}, ${fmt(r.ciT[1],2)}] lies entirely inside ±${fmt(r.margin,2)}, so both one-sided tests reject: the groups are equivalent for practical purposes.`,
+    'Different, but trivially':`The difference is statistically significant (${pq(r.pD)}), but its ${pc}% interval [${fmt(r.ciT[0],2)}, ${fmt(r.ciT[1],2)}] stays inside ±${fmt(r.margin,2)}, so it is too small to matter.`,
+    'Meaningfully different':`The difference is statistically significant (${pq(r.pD)}) and its ${pc}% interval [${fmt(r.ciT[0],2)}, ${fmt(r.ciT[1],2)}] reaches beyond ±${fmt(r.margin,2)}, so equivalence cannot be claimed.`,
+    'Inconclusive':`The groups are not significantly different (${pq(r.pD)}), but the ${pc}% interval [${fmt(r.ciT[0],2)}, ${fmt(r.ciT[1],2)}] reaches beyond ±${fmt(r.margin,2)}, so they are not shown to be equivalent either. "No significant difference" is not evidence of sameness; more data would narrow the interval.`}[verdict];
+  meta.textContent=
+    `${pct(r.ovl)} of the area under the two curves is shared. A randomly chosen member of A beats a randomly chosen member of B ${pct(r.ps)} of the time (50% means no edge). Cohen's d = ${fmt(r.d,2)}. `+
+    `TOST (Welch, df = ${fmt(r.df,2)}): t = ${fmt(r.tLow,3)} against −Δ (${pq(r.pLow)}) and t = ${fmt(r.tHigh,3)} against +Δ (${pq(r.pHigh)}); the TOST p-value is the larger one, ${fp(r.pT)}. ${verdictText} `+
+    `The ${pc2}% CIs of the two means, A [${fmt(r.ciA[0],2)}, ${fmt(r.ciA[1],2)}] and B [${fmt(r.ciB[0],2)}, ${fmt(r.ciB[1],2)}], ${ciOverlap?'overlap':'do not overlap'}. Overlapping CIs do not by themselves mean "no significant difference"; use the difference test or TOST instead. `+
+    `The overlap measures assume both groups are roughly normal.`;
+}
+
+/* ---------- pointer: drag region handles ---------- */
+let geom=null;
+function xFromEvent(e){const r=canvas.getBoundingClientRect();return geom.inv(e.clientX-r.left);}
+function snap(x){return D().kind==='disc'?Math.round(x):Math.round(x*100)/100;}
+function activeHandles(){if(!state.region)return [];return state.regionMode==='left'?['x1']:state.regionMode==='right'?['x2']:['x1','x2'];}
+function onDown(e){
+  if(!geom)return;const hs=activeHandles();if(!hs.length)return;
+  const r=canvas.getBoundingClientRect(),px=e.clientX-r.left;
+  let best=null,bd=Infinity;for(const h of hs){const dd=Math.abs(geom.X(state[h])-px);if(dd<bd){bd=dd;best=h;}}
+  if(e.pointerType==='touch'&&bd>28)return;
+  state.drag=best;canvas.setPointerCapture(e.pointerId);
+  state[best]=clampX(snap(xFromEvent(e)));syncRegionInputs();schedule();
+}
+function onMove(e){
+  if(!geom)return;const x=xFromEvent(e);
+  if(state.drag){state[state.drag]=clampX(snap(x));syncRegionInputs();}
+  const r=canvas.getBoundingClientRect();state.hover={x,px:e.clientX-r.left,py:e.clientY-r.top};
+  const hs=activeHandles();canvas.style.cursor=hs.some(h=>Math.abs(geom.X(state[h])-(e.clientX-r.left))<10)||state.drag?'ew-resize':(hs.length?'pointer':'crosshair');
+  schedule();
+}
+function onUp(){state.drag=null;}
+function clampX(x){return Math.min(geom.x1,Math.max(geom.x0,x));}
+function syncRegionInputs(){const dec=D().kind==='disc'?0:2;for(const k of ['x1','x2']){$(k).value=state[k];$(k+'n').value=state[k].toFixed(dec);}}
+
+/* ---------- drawing ---------- */
+function colors(){const s=getComputedStyle(document.documentElement);const g=n=>s.getPropertyValue(n).trim();
+  return {bg:g('--bg'),surface:g('--surface'),ink:g('--ink'),muted:g('--muted'),line:g('--line'),grid:g('--grid'),accent:g('--accent'),sample:g('--sample'),ghost:g('--ghost')};}
+function rgba(hex,a){let h=hex.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+const MONO='"JetBrains Mono", ui-monospace, Consolas, monospace';
+const BODY='"Instrument Sans", system-ui, sans-serif';
+
+function sampleCurve(fn,x0,x1,n,edges){
+  const xs=[];for(let i=0;i<=n;i++)xs.push(x0+(x1-x0)*i/n);
+  const eps=(x1-x0)*1e-7;for(const e of edges)if(e>x0&&e<x1)xs.push(e-eps,e,e+eps);
+  xs.sort((a,b)=>a-b);return xs.map(x=>[x,fn(x)]);
+}
+
+function render(){
+  raf=0;
+  const d=D(),p=getP(),isCdf=state.view==='cdf',disc=d.kind==='disc';
+  const key=state.dist+'|'+JSON.stringify(p);
+  if(cache.key!==key){cache.key=key;cache.an=analyze(d,p);}
+  const a=cache.an,ref=refFor(d,p,a);
+  $('refHint').textContent=ref?ref.hint:'Not available: variance is infinite';
+  const [x0,x1]=computeView(d,p,a);
+  const S=state.samples?getSamples(d,p,key):null;
+
+  const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)return;
+  const dpr=window.devicePixelRatio||1;
+  if(canvas.width!==Math.round(W*dpr)||canvas.height!==Math.round(H*dpr)){canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);}
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const C=colors();
+  const Lm=46,Rm=12,Tm=12,Bm=30,pw=W-Lm-Rm,ph=H-Tm-Bm;
+  const fn=isCdf?(x=>d.cdf(x,p)):(x=>d.pdf(x,p));
+  const pts=disc?null:sampleCurve(fn,x0,x1,Math.min(1400,Math.max(300,Math.round(pw*1.5))),d.edges?d.edges(p):[]);
+
+  let ymax;
+  if(isCdf)ymax=1.04;
+  else{let peak=0;
+    if(disc){for(let k=Math.max(0,Math.ceil(x0));k<=x1;k++)peak=Math.max(peak,d.pdf(k,p));}
+    else for(const q of pts)if(Number.isFinite(q[1])&&q[1]>peak)peak=q[1];
+    peak=Math.min(peak,d.ymax*6);
+    if(state.ref&&ref)peak=Math.max(peak,Math.min(ref.peak,d.ymax*6));
+    ymax=state.auto?niceUp(peak*1.12):Math.max(d.ymax,niceUp(peak*1.08));}
+
+  const X=x=>Lm+(x-x0)/(x1-x0)*pw, Y=y=>Tm+(1-y/ymax)*ph;
+  geom={X,inv:px=>x0+(px-Lm)/pw*(x1-x0),x0,x1};
+  const cap=ymax*3,cl=y=>Math.min(Number.isFinite(y)?y:cap,cap);
+
+  // grid + axes labels
+  ctx.font=`11px ${MONO}`;ctx.lineWidth=1;
+  const xt=ticks(x0,x1,Math.max(3,Math.floor(pw/80)),disc),yt=ticks(0,ymax,Math.max(3,Math.floor(ph/48)));
+  const xd=decFor(xt.step),yd=decFor(yt.step);
+  ctx.strokeStyle=C.grid;ctx.fillStyle=C.muted;
+  ctx.textAlign='center';ctx.textBaseline='top';
+  for(const v of xt.vals){const px=Math.round(X(v))+.5;ctx.beginPath();ctx.moveTo(px,Tm);ctx.lineTo(px,Tm+ph);ctx.stroke();ctx.fillText(fmt(v,xd),px,Tm+ph+11);}
+  ctx.textAlign='right';ctx.textBaseline='middle';
+  for(const v of yt.vals){const py=Math.round(Y(v))+.5;ctx.beginPath();ctx.moveTo(Lm,py);ctx.lineTo(Lm+pw,py);ctx.stroke();ctx.fillText(fmt(v,yd),Lm-7,py);}
+  ctx.save();ctx.translate(12,Tm+ph/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.font=`11px ${BODY}`;
+  ctx.fillText(isCdf?'F(x) = P(X ≤ x)':(disc?'P(X = k)':'density f(x)'),0,0);ctx.restore();
+
+  ctx.save();ctx.beginPath();ctx.rect(Lm,Tm-2,pw,ph+2);ctx.clip();
+
+  const fillUnder=(f,a0,b0,style)=>{const lo=Math.max(a0,x0),hi=Math.min(b0,x1);if(!(hi>lo))return;
+    const n=Math.max(2,Math.ceil((X(hi)-X(lo))/1.5));ctx.beginPath();ctx.moveTo(X(lo),Y(0));
+    for(let i=0;i<=n;i++){const x=lo+(hi-lo)*i/n;ctx.lineTo(X(x),Y(cl(f(x))));}
+    ctx.lineTo(X(hi),Y(0));ctx.closePath();ctx.fillStyle=style;ctx.fill();};
+  const sdOK=Number.isFinite(a.sd)&&Number.isFinite(a.mean);
+
+  // sigma bands
+  if(state.bands&&sdOK){
+    for(let k=3;k>=1;k--){const lo=a.mean-k*a.sd,hi=a.mean+k*a.sd;
+      if(isCdf||disc){ctx.fillStyle=rgba(C.accent,0.05);ctx.fillRect(X(lo),Tm,X(hi)-X(lo),ph);}
+      else fillUnder(fn,lo,hi,rgba(C.accent,0.075));}
+    ctx.setLineDash([2,4]);ctx.strokeStyle=rgba(C.ghost,0.7);ctx.font=`10.5px ${MONO}`;ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle=C.muted;
+    for(let k=-3;k<=3;k++){const x=a.mean+k*a.sd;if(x<x0||x>x1)continue;const px=Math.round(X(x))+.5;
+      ctx.beginPath();ctx.moveTo(px,Tm);ctx.lineTo(px,Tm+ph);ctx.stroke();
+      ctx.fillText(k===0?'μ':(k>0?'+':'−')+(Math.abs(k)===1?'':Math.abs(k))+'σ',px,Tm+ph-12);}
+    ctx.setLineDash([]);
+  }
+
+  // samples
+  if(S){
+    if(!isCdf){
+      if(disc){const cnt=new Map();for(const v of S.xs)cnt.set(v,(cnt.get(v)||0)+1);const bw=Math.min(28,pw/(x1-x0)*0.9);
+        ctx.fillStyle=rgba(C.sample,0.28);ctx.strokeStyle=rgba(C.sample,0.85);
+        for(const [k,c] of cnt){if(k<x0||k>x1)continue;const h=c/S.N;ctx.fillRect(X(k)-bw/2,Y(h),bw,Y(0)-Y(h));ctx.strokeRect(X(k)-bw/2+.5,Y(h)+.5,bw-1,Y(0)-Y(h)-1);}}
+      else{const nb=Math.round(Math.min(90,Math.max(14,Math.sqrt(S.N)*1.4)));const bw=(x1-x0)/nb;const counts=new Array(nb).fill(0);
+        for(const v of S.xs){const i=Math.floor((v-x0)/bw);if(i>=0&&i<nb)counts[i]++;}
+        ctx.fillStyle=rgba(C.sample,0.26);ctx.strokeStyle=rgba(C.sample,0.75);ctx.lineWidth=0.8;
+        for(let i=0;i<nb;i++){if(!counts[i])continue;const h=counts[i]/(S.N*bw);const l=X(x0+i*bw),r=X(x0+(i+1)*bw);ctx.fillRect(l,Y(h),r-l,Y(0)-Y(h));ctx.strokeRect(l+.4,Y(h)+.4,r-l-.8,Y(0)-Y(h));}
+        S.histMode=x0+(counts.indexOf(Math.max(...counts))+0.5)*bw;}
+    }else{ctx.beginPath();ctx.strokeStyle=C.sample;ctx.lineWidth=1.5;ctx.moveTo(X(x0),Y(0));const n=S.sorted.length;
+      for(let i=0;i<n;i++){const v=S.sorted[i];ctx.lineTo(X(v),Y(i/n));ctx.lineTo(X(v),Y((i+1)/n));}ctx.lineTo(X(x1),Y(1));ctx.stroke();}
+  }
+  if(S&&disc){const cnt=new Map();let bk=0,bc=0;for(const v of S.xs){const c=(cnt.get(v)||0)+1;cnt.set(v,c);if(c>bc){bc=c;bk=v;}}S.histMode=bk;}
+
+  // region
+  const lo=Math.min(state.x1,state.x2),hi=Math.max(state.x1,state.x2);
+  const inRegion=x=>state.regionMode==='left'?x<=state.x1:state.regionMode==='right'?x>=state.x2:state.regionMode==='between'?(x>=lo&&x<=hi):(x<lo||x>hi);
+  const intervals=state.regionMode==='left'?[[x0,state.x1]]:state.regionMode==='right'?[[state.x2,x1]]:state.regionMode==='between'?[[lo,hi]]:[[x0,lo],[hi,x1]];
+  if(state.region&&!disc){
+    if(isCdf){for(const [ia,ib] of intervals){const l=X(Math.max(ia,x0)),r=X(Math.min(ib,x1));if(r>l){ctx.fillStyle=rgba(C.accent,0.12);ctx.fillRect(l,Tm,r-l,ph);}}}
+    else for(const [ia,ib] of intervals)fillUnder(fn,ia,ib,rgba(C.accent,0.34));
+  }
+
+  // hypothesis-test p-value area
+  const TO=testOverlay();
+  if(TO&&!isCdf){const s=TO.stat,tails=TO.alt==='two'?[[-Infinity,-Math.abs(s)],[Math.abs(s),Infinity]]:TO.alt==='less'?[[-Infinity,s]]:[[s,Infinity]];
+    for(const [ta,tb] of tails)fillUnder(fn,ta,tb,rgba(C.sample,0.5));}
+
+  // main curve
+  if(disc){
+    if(!isCdf){const bw=Math.max(2,Math.min(18,pw/(x1-x0)*0.5));
+      for(let k=Math.max(0,Math.ceil(x0));k<=x1;k++){const v=d.pdf(k,p);if(v<=0)continue;
+        const hl=state.region&&inRegion(k);ctx.fillStyle=state.region?(hl?C.accent:rgba(C.accent,0.32)):C.accent;
+        ctx.fillRect(X(k)-bw/2,Y(v),bw,Y(0)-Y(v));}}
+    else{ctx.strokeStyle=C.accent;ctx.lineWidth=2.25;ctx.beginPath();let prev=d.cdf(x0,p);ctx.moveTo(X(x0),Y(prev));
+      for(let k=Math.max(0,Math.ceil(x0));k<=x1;k++){const v=d.cdf(k,p);ctx.lineTo(X(k),Y(prev));ctx.lineTo(X(k),Y(v));prev=v;}
+      ctx.lineTo(X(x1),Y(prev));ctx.stroke();ctx.fillStyle=C.accent;
+      for(let k=Math.max(0,Math.ceil(x0));k<=x1;k++){ctx.beginPath();ctx.arc(X(k),Y(d.cdf(k,p)),2.4,0,7);ctx.fill();}}
+  }else{
+    if(!isCdf&&!state.bands){ctx.beginPath();ctx.moveTo(X(pts[0][0]),Y(0));for(const [x,y] of pts)ctx.lineTo(X(x),Y(cl(y)));ctx.lineTo(X(pts[pts.length-1][0]),Y(0));ctx.closePath();ctx.fillStyle=rgba(C.accent,0.07);ctx.fill();}
+    ctx.beginPath();pts.forEach(([x,y],i)=>{const py=Y(cl(y));i?ctx.lineTo(X(x),py):ctx.moveTo(X(x),py);});
+    ctx.strokeStyle=C.accent;ctx.lineWidth=2.4;ctx.lineJoin='round';ctx.stroke();
+  }
+
+  // reference curve
+  if(state.ref&&ref){const f=isCdf?ref.cdf:ref.pdf;const n=Math.max(200,Math.round(pw));ctx.beginPath();
+    for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,py=Y(cl(f(x)));i?ctx.lineTo(X(x),py):ctx.moveTo(X(x),py);}
+    ctx.setLineDash([6,4]);ctx.strokeStyle=C.ghost;ctx.lineWidth=1.6;ctx.stroke();ctx.setLineDash([]);}
+
+  // CDF guides for region
+  if(state.region&&isCdf){ctx.setLineDash([3,3]);ctx.strokeStyle=C.accent;ctx.lineWidth=1;ctx.font=`11px ${MONO}`;ctx.fillStyle=C.accent;ctx.textAlign='left';ctx.textBaseline='bottom';
+    for(const h of activeHandles()){const x=state[h];const F=d.cdf(x,p);ctx.beginPath();ctx.moveTo(Lm,Y(F));ctx.lineTo(X(x),Y(F));ctx.stroke();ctx.fillText(`F = ${fmt(F,3)}`,Lm+4,Y(F)-2);}
+    ctx.setLineDash([]);}
+
+  // markers
+  if(state.markers){
+    const mk=[{x:a.mean,l:'mean',dash:[]},{x:a.median,l:'median',dash:[6,3]},{x:a.mode,l:'mode',dash:[1.5,3]}].filter(m=>Number.isFinite(m.x)&&m.x>=x0&&m.x<=x1).sort((u,v)=>u.x-v.x);
+    const groups=[];for(const m of mk){const g=groups[groups.length-1];if(g&&Math.abs(X(g[0].x)-X(m.x))<3)g.push(m);else groups.push([m]);}
+    ctx.font=`500 11px ${BODY}`;ctx.textBaseline='middle';const placed=[];
+    for(const g of groups){const px=Math.round(X(g[0].x))+.5;
+      for(const m of g){ctx.setLineDash(m.dash);ctx.strokeStyle=C.ink;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(px,Tm+16);ctx.lineTo(px,Tm+ph);ctx.stroke();}
+      ctx.setLineDash([]);const text=g.map(m=>m.l).join(' = ');const w=ctx.measureText(text).width+10;
+      let cx=Math.min(Lm+pw-w/2-2,Math.max(Lm+w/2+2,px));let row=0;while(placed.some(q=>q.row===row&&Math.abs(q.cx-cx)<(q.w+w)/2+4))row++;
+      placed.push({cx,w,row});const cy=Tm+9+row*18;
+      ctx.fillStyle=rgba(C.surface,0.92);ctx.strokeStyle=C.line;ctx.beginPath();ctx.roundRect(cx-w/2,cy-8,w,16,4);ctx.fill();ctx.stroke();
+      ctx.fillStyle=C.ink;ctx.textAlign='center';ctx.fillText(text,cx,cy+.5);}
+  }
+
+  // observed test statistic
+  if(TO){const sym=TO.z?'z':'t',lines=TO.alt==='two'&&TO.stat!==0?[TO.stat,-TO.stat]:[TO.stat];
+    ctx.font=`600 11px ${MONO}`;ctx.textBaseline='middle';ctx.textAlign='center';
+    lines.forEach((v,i)=>{const off=v<x0?-1:v>x1?1:0;const px=off<0?Lm+2:off>0?Lm+pw-2:Math.round(X(v))+.5;
+      ctx.strokeStyle=C.sample;ctx.lineWidth=i?1.25:2.25;ctx.setLineDash(i?[4,3]:[]);
+      if(!off){ctx.beginPath();ctx.moveTo(px,Tm+18);ctx.lineTo(px,Tm+ph);ctx.stroke();}ctx.setLineDash([]);
+      const text=i?`−${sym} obs`:`${off<0?'← ':''}${sym} obs = ${fmt(TO.stat,2)}${off>0?' →':''}`;const w=ctx.measureText(text).width+12;
+      const cx=Math.min(Lm+pw-w/2-2,Math.max(Lm+w/2+2,px)),cy=Tm+9;
+      ctx.fillStyle=i?rgba(C.surface,0.92):C.sample;ctx.strokeStyle=C.sample;ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(cx-w/2,cy-8,w,16,8);ctx.fill();if(i)ctx.stroke();
+      ctx.fillStyle=i?C.sample:C.surface;ctx.fillText(text,cx,cy+.5);});}
+
+  // hover crosshair
+  const hv=state.hover;
+  if(hv&&hv.x>=x0&&hv.x<=x1){const hx=disc?Math.round(hv.x):hv.x;const px=X(hx);
+    ctx.strokeStyle=rgba(C.ink,0.35);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px,Tm);ctx.lineTo(px,Tm+ph);ctx.stroke();
+    const yv=isCdf?d.cdf(hx,p):d.pdf(hx,p);if(Number.isFinite(yv)){ctx.fillStyle=C.surface;ctx.strokeStyle=C.accent;ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,Y(Math.min(yv,cap)),4.5,0,7);ctx.fill();ctx.stroke();}}
+  ctx.restore();
+
+  // baseline
+  ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(Lm,Math.round(Y(0))+.5);ctx.lineTo(Lm+pw,Math.round(Y(0))+.5);ctx.stroke();
+
+  // handles
+  if(state.region){ctx.font=`600 11px ${MONO}`;ctx.textAlign='center';ctx.textBaseline='middle';
+    for(const h of activeHandles()){const x=state[h];if(x<x0||x>x1)continue;const px=Math.round(X(x))+.5;
+      ctx.strokeStyle=C.accent;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(px,Tm+ph);ctx.lineTo(px,Tm+18);ctx.stroke();
+      const lab=h==='x1'?'x₁':'x₂';const w=24,hh=17,cy=Tm+ph;
+      ctx.fillStyle=C.accent;ctx.beginPath();ctx.roundRect(px-w/2,cy-hh/2,w,hh,8);ctx.fill();
+      ctx.fillStyle=C.surface;ctx.fillText(lab,px,cy+.5);}}
+
+  // tooltip
+  if(hv&&hv.x>=x0&&hv.x<=x1&&!state.drag){
+    const hx=disc?Math.round(hv.x):hv.x;const z=sdOK?(hx-a.mean)/a.sd:NaN;
+    tip.innerHTML=disc?`k = ${hx}<br>P(X = k) = ${fmt(d.pdf(hx,p),4)}<br>P(X ≤ k) = ${fmt(d.cdf(hx,p),4)}<br>z = ${fmt(z,2)}`
+      :`x = ${fmt(hx,3)}<br>f(x) = ${fmt(d.pdf(hx,p),4)}<br>F(x) = ${fmt(d.cdf(hx,p),4)}<br>z = ${fmt(z,2)}`;
+    tip.hidden=false;const tw=tip.offsetWidth,th=tip.offsetHeight;let lx=hv.px+14;if(lx+tw>W-4)lx=hv.px-tw-14;let ly=Math.max(4,Math.min(H-th-4,hv.py-th-10));
+    tip.style.left=lx+'px';tip.style.top=ly+'px';}
+  else tip.hidden=true;
+
+  updatePanels(d,p,a,ref,S,x0,x1,inRegion);
+  renderPower(C);
+  renderOverlap(C);
+}
+
+/* ---------- readouts ---------- */
+function regionProb(d,p){
+  const lo=Math.min(state.x1,state.x2),hi=Math.max(state.x1,state.x2);
+  if(d.kind==='cont'){const F=x=>d.cdf(x,p);
+    return {left:F(state.x1),right:1-F(state.x2),between:F(hi)-F(lo),outside:1-(F(hi)-F(lo))}[state.regionMode];}
+  const F=x=>d.cdf(Math.floor(x+1e-9),p),below=x=>d.cdf(Math.ceil(x-1e-9)-1,p);
+  return {left:F(state.x1),right:1-below(state.x2),between:F(hi)-below(lo),outside:1-(F(hi)-below(lo))}[state.regionMode];
+}
+function updatePanels(d,p,a,ref,S,x0,x1){
+  const disc=d.kind==='disc';
+  $('notation').innerHTML=d.note(p);
+  // region sliders follow the visible axis
+  for(const k of ['x1','x2']){const r=$(k),nm=$(k+'n');
+    const mn=disc?Math.ceil(x0):Math.floor(x0*100)/100,mx=disc?Math.floor(x1):Math.ceil(x1*100)/100,st=disc?1:0.01;
+    r.min=nm.min=mn;r.max=nm.max=mx;r.step=nm.step=st;
+    if(document.activeElement!==r)r.value=state[k];if(document.activeElement!==nm)nm.value=state[k].toFixed(disc?0:2);}
+  $('rowX1').hidden=state.regionMode==='right';$('rowX2').hidden=state.regionMode==='left';
+  $('nOut').textContent=N_STEPS[state.nIdx].toLocaleString();
+
+  // legend
+  const lg=[`<span><i class="sw"></i>${d.name}${disc?' probabilities':' curve'}</span>`];
+  if(state.ref&&ref)lg.push(`<span><i class="sw ref"></i>${ref.label}</span>`);
+  if(state.bands&&Number.isFinite(a.sd))lg.push(`<span><i class="sw band"></i>μ ± 1σ, 2σ, 3σ</span>`);
+  const TO=testOverlay();
+  if(state.region)lg.push(`<span><i class="sw reg"></i>${TO?`Rejection region (α = ${TO.alpha})`:'Probability region'}</span>`);
+  if(TO&&state.view==='pdf')lg.push(`<span><i class="sw samp"></i>p-value area (${fp(TO.p)})</span>`);
+  if(S)lg.push(`<span><i class="sw samp"></i>${S.N.toLocaleString()} random draws</span>`);
+  $('legend').innerHTML=lg.join('');
+
+  // probability
+  const fx=x=>disc?fmt(x,0):fmt(x,Math.abs(x*100-Math.round(x*100))<1e-6?2:3);
+  const X1=fx(state.x1),X2=fx(state.x2);
+  const lo=Math.min(state.x1,state.x2),hi=Math.max(state.x1,state.x2),Lo=fx(lo),Hi=fx(hi);
+  const Xi=I('X');
+  if(!state.region){$('probExpr').innerHTML='Region is off';$('probVal').textContent='—';$('probFill').style.width='0';
+    $('probMeta').textContent='Turn on “Probability region” to measure the area under the curve between any two points.';}
+  else{
+    const pr=Math.min(1,Math.max(0,regionProb(d,p)));
+    $('probExpr').innerHTML={left:`P(${Xi} ≤ ${X1})`,right:`P(${Xi} ≥ ${X2})`,between:`P(${Lo} ≤ ${Xi} ≤ ${Hi})`,outside:`P(${Xi} &lt; ${Lo} or ${Xi} &gt; ${Hi})`}[state.regionMode];
+    $('probVal').textContent=pr.toFixed(4);$('probFill').style.width=(pr*100).toFixed(2)+'%';
+    const zs=(x,name)=>{if(!Number.isFinite(a.sd)||!Number.isFinite(a.mean))return '';const z=(x-a.mean)/a.sd;
+      return `${name} = ${fx(x)} is ${fmt(Math.abs(z),2)} SD ${z>=0?'above':'below'} the mean (z = ${fmt(z,2)}).`;};
+    const parts=[`${pct(pr)} of the total ${disc?'probability':'area'}${pr>0&&pr<1?`, about 1 in ${pr>=0.5?fmt(1/(1-pr),1)+' draws lands outside':fmt(1/pr,1)+' draws lands inside'}`:''}.`];
+    if(state.regionMode!=='right')parts.push(zs(state.regionMode==='left'?state.x1:lo,'x₁'));
+    if(state.regionMode!=='left')parts.push(zs(state.regionMode==='right'?state.x2:hi,'x₂'));
+    if(S){let c=0;const inR=state.regionMode==='left'?(v=>v<=state.x1):state.regionMode==='right'?(v=>v>=state.x2):state.regionMode==='between'?(v=>v>=lo&&v<=hi):(v=>v<lo||v>hi);
+      for(const v of S.xs)if(inR(v))c++;parts.push(`In the sample: ${pct(c/S.N)}.`);}
+    $('probMeta').textContent=parts.filter(Boolean).join(' ');
+  }
+
+  // stats table
+  const sOK=!!S;$('sampHead').hidden=!sOK;
+  const modeT=a.modeText??fmt(a.mode,disc?0:3);
+  const sb=k=>{if(!S||!Number.isFinite(a.sd)||!Number.isFinite(a.mean))return '—';let c=0;const l=a.mean-k*a.sd,h=a.mean+k*a.sd;for(const v of S.xs)if(v>=l-1e-9&&v<=h+1e-9)c++;return pct(c/S.N);};
+  const rows=[
+    ['Mean',fmt(a.mean),S&&fmt(S.mean)],['Median',fmt(a.median,disc?0:3),S&&fmt(S.median,disc?1:3)],['Mode',modeT,S&&fmt(S.histMode,disc?0:2)],
+    ['Standard deviation',fmt(a.sd),S&&fmt(S.sd),'sep'],['Variance',fmt(a.var),S&&fmt(S.var)],
+    ['Skewness',fmt(a.skew),S&&fmt(S.skew)],['Excess kurtosis',fmt(a.kurt),S&&fmt(S.kurt)],
+    ['Within μ ± 1σ',pct(a.bands[0]),S&&sb(1),'sep'],['Within μ ± 2σ',pct(a.bands[1]),S&&sb(2)],['Within μ ± 3σ',pct(a.bands[2]),S&&sb(3)]];
+  $('statRows').innerHTML=rows.map(r=>`<tr${r[3]?' class="sep"':''}><td>${r[0]}</td><td>${r[1]}</td>${sOK?`<td class="samp">${r[2]}</td>`:''}</tr>`).join('');
+
+  // notes
+  $('aboutHead').textContent=`About the ${d.name.toLowerCase()} distribution`;
+  $('about').textContent=d.about;$('formula').innerHTML=d.formula;
+  const ins=[];
+  if(state.dist==='normal'){
+    ins.push(`Peak height is 1/(σ√2π) = ${fmt(1/(p.sigma*SQRT2PI))}. ${p.sigma>1?'A wider curve has to be shorter':p.sigma<1?'A narrower curve has to be taller':'Change σ and the height adjusts'} so the total area stays exactly 1.`);
+    ins.push(`The middle 95% runs from ${fmt(p.mu-1.96*p.sigma,2)} to ${fmt(p.mu+1.96*p.sigma,2)} (μ ± 1.96σ).`);
+    if(p.mu!==0||p.sigma!==1)ins.push(`Any normal converts to the standard one with z = (x − μ)/σ, so ${fmt(p.mu+p.sigma,2)} here plays the role of 1 on the dashed N(0, 1).`);
+  }
+  if(state.dist==='t'){
+    const cov=2*tcdf(1.96,p.nu)-1,tc=quantile(d,{...p,mu:0,sigma:1},0.975);
+    ins.push(`With ν = ${p.nu.toLocaleString()}, the bounds μ ± 1.96σ cover ${pct(cov)} (a normal covers 95.00%). The exact 95% bounds are μ ± ${fmt(tc,3)}σ; this critical value falls towards 1.960 as ν grows.`);
+  }
+  if(Number.isNaN(a.mean))ins.push('The mean does not exist here: the tails are so heavy that the average of a sample never settles down, however large the sample.');
+  const sk=a.skew;
+  if(Number.isNaN(sk)){if(!Number.isNaN(a.mean))ins.push('Skewness is undefined for these parameters because the third moment diverges.');}
+  else if(Math.abs(sk)<0.02)ins.push(`Symmetric (skewness ${fmt(sk,2)}): ${Number.isFinite(a.mode)?'the mean, median and mode coincide':'the mean and median coincide'}.`);
+  else ins.push(`${sk>0?'Right':'Left'}-skewed (skewness ${fmt(sk,2)}): the long ${sk>0?'right':'left'} tail pulls the mean (${fmt(a.mean,2)}) ${sk>0?'above':'below'} the median (${fmt(a.median,2)}).`);
+  const ku=a.kurt;
+  if(ku===Infinity)ins.push('Excess kurtosis is infinite: extreme values are common enough that the fourth moment diverges.');
+  else if(Number.isFinite(ku)){if(Math.abs(ku)<0.02)ins.push('Excess kurtosis 0: the tails are exactly as heavy as a normal’s.');
+    else ins.push(`Excess kurtosis ${fmt(ku,2)}: ${ku>0?'heavier tails than a normal, so values far from the mean turn up more often':'lighter tails than a normal, so extreme values are rarer'}.`);}
+  if(state.dist!=='normal'&&Number.isFinite(a.bands[1]))ins.push(`Within ±2σ: ${pct(a.bands[1])} here vs. ${pct(NORMAL_BANDS[1])} for a normal.`);
+  if(S&&Number.isFinite(a.sd)&&Number.isFinite(a.mean))ins.push(`Sample of ${S.N.toLocaleString()}: mean ${fmt(S.mean)} vs. ${fmt(a.mean)} in theory. The typical gap is the standard error σ/√N = ${fmt(a.sd/Math.sqrt(S.N))}; raise N to shrink it.`);
+  else if(S)ins.push(`Sample of ${S.N.toLocaleString()}: sample mean ${fmt(S.mean)}. Draw again and watch it jump around; with infinite variance there is no standard error to shrink.`);
+  $('insights').innerHTML=ins.map(t=>`<li>${t}</li>`).join('');
+}
+
+wire();render();
+})();
+</script>

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distribution Workbench Changelog</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column; each release is a row with a version rail on the left (the order is real: v1 → v5) and its changes on the right. Shares the Workbench palette and type. */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --ink:#152033; --muted:#5A6577; --line:#D8DEE7;
+  --accent:#2A52C9; --sample:#C2661B;
+  --f-display:"Newsreader","Iowan Old Style",Georgia,serif;
+  --f-body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0D121A;--surface:#141B26;--ink:#E3E8F0;--muted:#94A0B2;--line:#263142;--accent:#86A4FF;--sample:#EE9D55;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0D121A;--surface:#141B26;--ink:#E3E8F0;--muted:#94A0B2;--line:#263142;--accent:#86A4FF;--sample:#EE9D55;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--f-body)}
+.page{max-width:860px;margin:0 auto;padding-inline:16px;padding-block:32px 64px}
+@media (min-width:700px){.page{padding-inline:28px}}
+header{display:grid;gap:10px;margin-bottom:32px}
+.eyebrow{font:600 11px/1 var(--f-body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+h1{font:500 38px/1.1 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 i{font-weight:400}
+header p{margin:0;color:var(--muted);max-width:62ch}
+header a{color:var(--accent);font-weight:500}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px;padding:0;list-style:none}
+.summary li{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:2px}
+.summary b{font:500 12px var(--f-mono);color:var(--accent)}
+.summary span{font-size:13px;line-height:1.35}
+.releases{display:grid;gap:0;position:relative}
+.rel{display:grid;grid-template-columns:72px minmax(0,1fr);gap:20px;padding-block:24px;border-top:1px solid var(--line)}
+.rail{display:grid;align-content:start;gap:6px}
+.ver{font:500 15px var(--f-mono);color:var(--surface);background:var(--accent);border-radius:20px;padding:3px 0;text-align:center;width:52px}
+.rel.latest .ver{background:var(--sample)}
+.tag{font:600 10px var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--sample)}
+.body{min-width:0;display:grid;gap:12px}
+h2{font:500 24px/1.2 var(--f-display);margin:0;text-wrap:balance}
+.lede{margin:0;color:var(--muted);max-width:66ch}
+h3{margin:4px 0 0;font:600 11px/1 var(--f-body);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+ul.items{margin:0;padding-left:18px;display:grid;gap:6px;max-width:68ch}
+ul.items ul{margin-top:6px;padding-left:18px;display:grid;gap:4px}
+ul.items li::marker{color:var(--accent)}
+b.ui{font-weight:600}
+.math{font-family:var(--f-display);font-style:italic;font-size:1.08em}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+th{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+td.num{font-family:var(--f-mono);font-size:12.5px}
+@media (max-width:520px){.rel{grid-template-columns:minmax(0,1fr);gap:10px}.rail{grid-auto-flow:column;justify-content:start;align-items:center;gap:10px}}
+</style>
+
+<div class="page">
+  <header>
+    <div class="eyebrow">Changelog</div>
+    <h1>Distribution <i>Workbench</i></h1>
+    <p>What each published version of the <a href="https://claude.ai/artifact/3ZmkmY4n4K1QQcpD8AeD41">Distribution Workbench</a> added or changed, in plain terms. All versions live at the same link; the newest is at the bottom.</p>
+    <ul class="summary" aria-label="Versions at a glance">
+      <li><b>v1</b><span>Explore 10 distributions</span></li>
+      <li><b>v2</b><span>t up to ν = 1,000; 95% presets</span></li>
+      <li><b>v3</b><span>One-sample hypothesis test</span></li>
+      <li><b>v4</b><span>Two-sample, paired, power</span></li>
+      <li><b>v5</b><span>Overlap and equivalence</span></li>
+    </ul>
+  </header>
+
+  <div class="releases">
+    <section class="rel" id="v1">
+      <div class="rail"><div class="ver">v1</div><div class="tag">First release</div></div>
+      <div class="body">
+        <h2>The workbench</h2>
+        <p class="lede">An interactive plot that starts at the standard normal N(0, 1) and lets you change one thing at a time.</p>
+        <h3>Added</h3>
+        <ul class="items">
+          <li>Sliders and number boxes for each parameter (<span class="math">μ</span> and <span class="math">σ</span> for the normal), and a <b class="ui">Back to standard normal</b> button.</li>
+          <li>Ten distributions: Normal, Skew-normal, Student's t (<span class="math">ν</span> from 1 to 30), Log-normal, Exponential, Gamma, Beta, Uniform, Binomial and Poisson.</li>
+          <li>Toggles:
+            <ul>
+              <li><b class="ui">σ bands</b>, with the actual share of the area inside ±1σ, ±2σ and ±3σ.</li>
+              <li><b class="ui">Mean, median and mode</b> markers.</li>
+              <li>A dashed <b class="ui">reference normal</b>: N(0, 1) on the normal, or a normal with the same mean and SD on the other distributions.</li>
+              <li><b class="ui">Auto-zoom</b>, off by default so the axes stay fixed and you can see the curve move.</li>
+            </ul>
+          </li>
+          <li>A <b class="ui">probability region</b> (left tail, right tail, between, outside) with x₁ and x₂ handles you can drag on the plot. It shows the probability and the z-scores of the bounds.</li>
+          <li><b class="ui">Random samples</b> (10 to 25,000 draws) shown as a histogram, with a Sample column next to the theory.</li>
+          <li>A switch between the density curve and the cumulative curve. Hovering shows x, f(x), F(x) and z.</li>
+          <li>A statistics table: mean, median, mode, SD, variance, skewness, excess kurtosis, and the share within ±1σ, ±2σ and ±3σ.</li>
+          <li>A notes panel with the formula, a description of the distribution, and sentences about the current shape that update as you move the sliders.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="rel" id="v2">
+      <div class="rail"><div class="ver">v2</div></div>
+      <div class="body">
+        <h2>More degrees of freedom and 95% presets</h2>
+        <p class="lede">Makes it possible to watch ±1.96 approach exactly 95% coverage as the t distribution approaches the normal.</p>
+        <h3>Changed</h3>
+        <ul class="items">
+          <li>Student's t now goes from <span class="math">ν</span> = 1 to 1,000. The slider is logarithmic so small values stay easy to set, and you can type any whole number.</li>
+          <li>Bounds that aren't round numbers show 3 decimals in the readout, for example ±3.182.</li>
+        </ul>
+        <h3>Added</h3>
+        <ul class="items">
+          <li>Two buttons for the probability region: <b class="ui">μ ± 1.96σ</b> and <b class="ui">Exact middle 95%</b> (the 2.5th and 97.5th percentiles).</li>
+          <li>A note for the t distribution giving the ±1.96 coverage and the exact 95% critical value at the current <span class="math">ν</span>.</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ν</th><th>Coverage of ±1.96σ</th><th>Exact 95% bounds</th></tr></thead>
+          <tbody>
+            <tr><td class="num">3</td><td class="num">85.51%</td><td class="num">±3.182</td></tr>
+            <tr><td class="num">30</td><td class="num">94.07%</td><td class="num">±2.042</td></tr>
+            <tr><td class="num">1,000</td><td class="num">94.97%</td><td class="num">±1.962</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="rel" id="v3">
+      <div class="rail"><div class="ver">v3</div></div>
+      <div class="body">
+        <h2>Hypothesis test (one-sample)</h2>
+        <p class="lede">Enter summary numbers and get the observed t, critical t, p-value and decision.</p>
+        <h3>Added</h3>
+        <ul class="items">
+          <li>A test panel for <span class="math">μ</span>₀, <span class="math">x̄</span>, <span class="math">s</span>, <span class="math">n</span> and <span class="math">α</span>, with t-test and z-test modes and two-sided, left-tailed or right-tailed alternatives.</li>
+          <li>Results: observed t, critical t, p-value and decision (reject is highlighted in red), plus a sentence with the standard error, df, the comparison with <span class="math">α</span>, and the confidence interval or one-sided bound.</li>
+          <li><b class="ui">Show on the plot</b> switches the plot to t with df = n − 1. The rejection region is shaded (its area is <span class="math">α</span>), the p-value area is shaded in orange, and the observed t is marked. It turns off the σ bands and markers to keep the plot readable.</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Example</th><th>t</th><th>Critical</th><th>p</th><th>Decision</th></tr></thead>
+          <tbody>
+            <tr><td>μ₀ = 500, x̄ = 512, s = 40, n = 25, two-sided</td><td class="num">1.500</td><td class="num">±2.064</td><td class="num">0.1467</td><td>Fail to reject</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="rel" id="v4">
+      <div class="rail"><div class="ver">v4</div></div>
+      <div class="body">
+        <h2>Two-sample and paired tests, plus power</h2>
+        <p class="lede">Compares two groups, handles before-and-after data, and plans how big a study needs to be.</p>
+        <h3>Changed</h3>
+        <ul class="items">
+          <li>The test panel has three designs:
+            <ul>
+              <li><b class="ui">One-sample</b>, as before.</li>
+              <li><b class="ui">Two-sample</b>: a mean, SD and n for each group, plus Δ₀. Choose <b class="ui">Welch</b> (the default; doesn't assume equal variances, df can be fractional) or <b class="ui">Pooled</b> (assumes equal variances).</li>
+              <li><b class="ui">Paired</b>: the mean and SD of the differences and the number of pairs.</li>
+            </ul>
+          </li>
+          <li>The test summary adds Cohen's d with a small, medium or large label.</li>
+          <li>The t distribution's label shows fractional df (from Welch tests) with decimals.</li>
+        </ul>
+        <h3>Added</h3>
+        <ul class="items">
+          <li><b class="ui">Plan a study with this effect</b> copies the test's effect, SD, <span class="math">α</span> and alternative into the power card.</li>
+          <li>A <b class="ui">Power and sample size</b> card:
+            <ul>
+              <li>Inputs: <span class="math">δ</span>, <span class="math">σ</span>, n, <span class="math">α</span>, target power and the alternative. It covers one-sample or paired studies and two-sample studies with equal group sizes.</li>
+              <li>Shows the power, the miss rate β, Cohen's d, and the n needed to reach the target power.</li>
+              <li>Charts: the distributions if H₀ is true and if the true difference is <span class="math">δ</span>, with α, power and β shaded; and power as n grows.</li>
+              <li>Power uses the exact noncentral t distribution.</li>
+            </ul>
+          </li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Example</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>Paired: d̄ = 4.5, s<sub>d</sub> = 10, n = 20</td><td class="num">t = 2.012, df = 19, p = 0.0586</td></tr>
+            <tr><td>Two-sample, Welch: 512 / 40 / 25 vs. 495 / 45 / 30</td><td class="num">t = 1.482, df = 52.76, p = 0.1442</td></tr>
+            <tr><td>The same two groups, pooled</td><td class="num">t = 1.466, df = 53, p = 0.1484</td></tr>
+            <tr><td>Power, two-sample: d = 0.5, n = 64 per group</td><td class="num">80.15%</td></tr>
+            <tr><td>Power, one-sample: δ = 12, σ = 40</td><td class="num">n = 90 for 80% power</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="rel latest" id="v5">
+      <div class="rail"><div class="ver">v5</div><div class="tag">Current</div></div>
+      <div class="body">
+        <h2>Overlap and equivalence</h2>
+        <p class="lede">Answers "do these two groups overlap?" three ways: how much area they share, whether they are practically the same, and whether their confidence intervals overlap.</p>
+        <h3>Added</h3>
+        <ul class="items">
+          <li>A card comparing two groups (A and B: mean, SD, n each), with a button to copy them from the two-sample test.</li>
+          <li>The <b class="ui">overlap coefficient</b>, <b class="ui">P(A &gt; B)</b> and Cohen's d, with a chart of both curves and the shared area shaded.</li>
+          <li>An <b class="ui">equivalence test (TOST)</b> against a margin ±Δ that you set: both one-sided tests and the TOST p-value, plus a chart of the interval for the difference against the ±Δ zone.</li>
+          <li>A combined verdict: Equivalent, Meaningfully different, Different but trivially, or Inconclusive.</li>
+          <li>Each group's confidence interval, whether they overlap, and a warning that overlapping CIs don't mean "no difference".</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul class="items">
+          <li>Very small p-values read "p &lt; 0.0001" instead of "p = &lt; 0.0001".</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Example</th><th>Overlap</th><th>TOST p</th><th>Verdict</th></tr></thead>
+          <tbody>
+            <tr><td>512/40/25 vs. 495/45/30, Δ = 20</td><td class="num">84%</td><td class="num">0.3973</td><td>Inconclusive</td></tr>
+            <tr><td>500 vs. 502, SD 40, n = 200 each, Δ = 20</td><td class="num">98%</td><td class="num">&lt; 0.0001</td><td>Equivalent within ±20</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </section>
+  </div>
+</div>
