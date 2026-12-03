@@ -2,7 +2,7 @@
 
 An interactive statistics tool that runs entirely in your browser. Start from the standard normal and change one thing at a time to see how centre, spread, shape and tail areas respond.
 
-**Try it:** https://paul-schubert.github.io/distribution-workbench/
+**Try it:** https://schubey.github.io/distribution-workbench/
 
 ## What it does
 
